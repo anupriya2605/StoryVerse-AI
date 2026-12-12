@@ -1,0 +1,54 @@
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { AudioDock } from "./components/AudioDock";
+import { Navbar } from "./components/Navbar";
+import { AudioProvider } from "./context/AudioContext";
+import { AuthProvider } from "./context/AuthContext";
+import { LanguageProvider } from "./context/LanguageContext";
+import { ToastProvider } from "./context/ToastContext";
+import { AdminDashboardPage } from "./pages/AdminDashboardPage";
+import { AIWriterPage } from "./pages/AIWriterPage";
+import { AuthorProfilePage } from "./pages/AuthorProfilePage";
+import { ForgotPasswordPage, LoginPage, ProfileSetupPage, SignupPage } from "./pages/AuthPages";
+import { DiscoverPage } from "./pages/DiscoverPage";
+import { HomePage } from "./pages/HomePage";
+import { LibraryPage } from "./pages/LibraryPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { StoryReaderPage } from "./pages/StoryReaderPage";
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <LanguageProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <AudioProvider>
+              <div className="app-shell">
+                <a href="#main-content" className="skip-link visually-hidden">
+                  Skip to main content
+                </a>
+                <Navbar />
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/discover" element={<DiscoverPage />} />
+                  <Route path="/ai-writer" element={<AIWriterPage />} />
+                  <Route path="/library" element={<LibraryPage />} />
+                  <Route path="/stories/:id" element={<StoryReaderPage />} />
+                  <Route path="/authors/:id" element={<AuthorProfilePage />} />
+                  <Route path="/notifications" element={<NotificationsPage />} />
+                  <Route path="/admin" element={<AdminDashboardPage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/signup" element={<SignupPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/profile-setup" element={<ProfileSetupPage />} />
+                </Routes>
+                <AudioDock />
+              </div>
+            </AudioProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </LanguageProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

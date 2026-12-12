@@ -1,0 +1,49 @@
+<!-- sv-art-v2 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 600" width="420" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="55%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#090d1a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleScrim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#090d1a" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#090d1a" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#090d1a" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="600" rx="22" fill="url(#bg)"/>
+  <circle cx="257" cy="225" r="185" fill="url(#glow)"/>
+  <g id="genreArt">
+
+  <!-- Spotlight stage cones -->
+  <polygon points="110,92 180,305 40,305" fill="#fde047" fill-opacity="0.12"/>
+  <polygon points="310,92 380,305 240,305" fill="#fde047" fill-opacity="0.12"/>
+  <!-- Cheerful smiling sun/stage medallion + confetti streamers -->
+  <circle cx="210" cy="186" r="56" fill="#fde047" fill-opacity="0.24" stroke="#fde047" stroke-width="3"/>
+  <circle cx="190" cy="176" r="6" fill="#fef08a"/>
+  <circle cx="230" cy="176" r="6" fill="#fef08a"/>
+  <path d="M180 198 Q210 226 240 198" fill="none" stroke="#fef08a" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Playful confetti bursts -->
+  <rect x="92" y="138" width="14" height="7" rx="3" transform="rotate(-24 92 138)" fill="#f472b6"/>
+  <rect x="312" y="152" width="16" height="7" rx="3" transform="rotate(28 312 152)" fill="#38bdf8"/>
+  <circle cx="116" cy="242" r="6" fill="#fde047" fill-opacity="0.8"/>
+  <circle cx="308" cy="238" r="5" fill="#fb7185" fill-opacity="0.8"/>
+  <path d="M142 122 L147 132 L157 135 L147 138 L142 148 L137 138 L127 135 L137 132 Z" fill="#fde047"/>
+
+  </g>
+  <rect x="0" y="290" width="420" height="310" rx="22" fill="url(#titleScrim)"/>
+  <rect x="28" y="28" width="364" height="544" rx="16" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+  <rect x="44" y="48" width="154" height="28" rx="14" fill="rgba(15,23,42,0.72)" stroke="#fde047" stroke-opacity="0.65"/>
+  <text x="121" y="66" text-anchor="middle" fill="#fde047" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4">COMEDY</text>
+  <rect x="332" y="48" width="44" height="28" rx="14" fill="rgba(15,23,42,0.72)" stroke="rgba(255,255,255,0.2)"/>
+  <text x="354" y="66" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">EN</text>
+  <path d="M44 334 H128" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+  <text x="44" y="378" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-size="33" font-weight="700"><tspan x="44" dy="0">Cap Check Comedy</tspan><tspan x="44" dy="44">1797006900-8</tspan></text>
+  <text x="44" y="528" fill="rgba(248,250,252,0.74)" font-family="system-ui, -apple-system, sans-serif" font-size="12" letter-spacing="1.2">WRITTEN BY</text>
+  <text x="44" y="552" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="600">Verify Writer 1797006900</text>
+</svg>

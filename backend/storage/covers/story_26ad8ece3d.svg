@@ -1,0 +1,45 @@
+<!-- sv-art-v2 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 600" width="420" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1c1917"/>
+      <stop offset="55%" stop-color="#b45309"/>
+      <stop offset="100%" stop-color="#090d1a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fcd34d" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#fcd34d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleScrim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#090d1a" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#090d1a" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#090d1a" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="600" rx="22" fill="url(#bg)"/>
+  <circle cx="173" cy="212" r="185" fill="url(#glow)"/>
+  <g id="genreArt">
+
+  <!-- Golden sunrise & compass -->
+  <circle cx="210" cy="196" r="58" fill="#fcd34d" fill-opacity="0.26"/>
+  <circle cx="210" cy="148" r="32" fill="#fcd34d" fill-opacity="0.14" stroke="#fcd34d" stroke-opacity="0.55" stroke-width="1.4"/>
+  <polygon points="210,122 216,146 210,142 204,146" fill="#fcd34d"/>
+  <polygon points="210,174 216,150 210,154 204,150" fill="rgba(255,255,255,0.6)"/>
+  <!-- Layered mountain ranges -->
+  <polygon points="36,305 126,188 212,276 286,168 384,305" fill="#18120e" stroke="#fcd34d" stroke-opacity="0.4" stroke-width="1.4"/>
+  <polygon points="78,305 182,212 264,292 346,222 384,305" fill="#0c0907" fill-opacity="0.92"/>
+  <path d="M126 188 L142 212 L126 205 L110 214 Z" fill="#fef3c7" fill-opacity="0.6"/>
+  <path d="M286 168 L305 196 L284 188 L266 198 Z" fill="#fef3c7" fill-opacity="0.65"/>
+
+  </g>
+  <rect x="0" y="290" width="420" height="310" rx="22" fill="url(#titleScrim)"/>
+  <rect x="28" y="28" width="364" height="544" rx="16" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+  <rect x="44" y="48" width="154" height="28" rx="14" fill="rgba(15,23,42,0.72)" stroke="#fcd34d" stroke-opacity="0.65"/>
+  <text x="121" y="66" text-anchor="middle" fill="#fcd34d" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4">ADVENTURE</text>
+  <rect x="332" y="48" width="44" height="28" rx="14" fill="rgba(15,23,42,0.72)" stroke="rgba(255,255,255,0.2)"/>
+  <text x="354" y="66" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">EN</text>
+  <path d="M44 334 H128" stroke="#fcd34d" stroke-width="3" stroke-linecap="round"/>
+  <text x="44" y="378" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-size="33" font-weight="700"><tspan x="44" dy="0">The Shadow That</tspan><tspan x="44" dy="44">Walked the</tspan><tspan x="44" dy="44">Village</tspan></text>
+  <text x="44" y="528" fill="rgba(248,250,252,0.74)" font-family="system-ui, -apple-system, sans-serif" font-size="12" letter-spacing="1.2">WRITTEN BY</text>
+  <text x="44" y="552" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="600">Verify Writer 1797005153</text>
+</svg>
