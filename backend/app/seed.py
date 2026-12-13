@@ -50,27 +50,9 @@ def _refresh_svg_covers(conn) -> None:
         WHERE s.cover_url IS NULL OR s.cover_url = '' OR s.cover_url LIKE '/storage/covers/%.svg'
         """
     ).fetchall()
-    from pathlib import Path
-    from .config import COVERS_DIR
-
     for r in rows:
-        url = r["cover_url"] or ""
         new_url = get_genre_cover_url(r["genre"])
         conn.execute("UPDATE stories SET cover_url = ? WHERE id = ?", (new_url, r["id"]))
-        if url.endswith(".svg"):
-            fname = Path(url).name
-            existing_file = COVERS_DIR / fname
-            if fname and (
-                fname.startswith("seed_")
-                or fname.startswith("cat_")
-                or fname.startswith("story_")
-                or fname.startswith("tr_")
-                or fname.startswith("v2_")
-            ) and existing_file.exists():
-                try:
-                    existing_file.unlink()
-                except Exception:
-                    pass
 
 
 def _sync_multilingual_genre_catalog(conn) -> None:
@@ -623,9 +605,9 @@ def seed_database() -> None:
                 )
 
         user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        if user_count > 0:
-            _sync_multilingual_genre_catalog(conn)
-            _sync_authentic_metrics(conn)
+        story_count = conn.execute("SELECT COUNT(*) FROM stories").fetchone()[0]
+        if user_count > 0 or story_count > 0:
+            # Existing database already contains data; never reset, overwrite, or delete records or storage assets.
             return
 
         now = datetime.now(timezone.utc)

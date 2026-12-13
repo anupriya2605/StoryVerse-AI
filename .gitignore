@@ -26,7 +26,16 @@ build/
 .DS_Store
 Thumbs.db
 
-# Local databases and backups
+# Local databases, SQLite journals, and backups
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
+backend/data/*.db*
+
+# Regeneratable TTS audio cache
+backend/storage/audio/*.mp3
+backend/storage/audio/*.wav
+backend/storage/audio/timings_*.json

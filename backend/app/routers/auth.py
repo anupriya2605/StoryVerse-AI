@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
+from ..config import ALLOW_DEV_RESET_TOKEN
 from ..database import db_session, utc_now
 from ..deps import create_access_token, get_current_user, serialize_user
 from ..schemas import (
@@ -97,13 +98,16 @@ def login(payload: LoginRequest) -> dict:
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest) -> dict:
     email = payload.email.strip().lower()
+    neutral_msg = "If an account exists with that email, password reset instructions have been processed."
     with db_session() as conn:
         user = conn.execute("SELECT id, email FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
         if not user:
-            return {
-                "message": "If an account exists with that email, a password reset code has been generated.",
-                "dev_reset_token": None,
-            }
+            if ALLOW_DEV_RESET_TOKEN:
+                return {
+                    "message": "If an account exists with that email, a password reset code has been generated.",
+                    "dev_reset_token": None,
+                }
+            return {"message": neutral_msg}
 
         token = secrets.token_hex(4).upper()
         now = datetime.now(timezone.utc)
@@ -113,10 +117,12 @@ def forgot_password(payload: ForgotPasswordRequest) -> dict:
             (user["id"], token, expires_at, now.isoformat()),
         )
 
-    return {
-        "message": "Password reset verification code generated (valid for 30 minutes).",
-        "dev_reset_token": token,
-    }
+    if ALLOW_DEV_RESET_TOKEN:
+        return {
+            "message": "Password reset verification code generated (valid for 30 minutes).",
+            "dev_reset_token": token,
+        }
+    return {"message": neutral_msg}
 
 
 @router.post("/reset-password")

@@ -11,3 +11,4 @@ scikit-learn
 edge-tts
 google-genai
 ollama
+beautifulsoup4
