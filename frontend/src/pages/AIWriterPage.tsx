@@ -17,18 +17,25 @@ import {
   RefreshCw,
   Save,
   Sparkles,
+  SpellCheck,
   Trash2,
   Upload,
   Wand2,
 } from "lucide-react";
 import { api, apiStreamNdjson } from "../api/client";
-import { RichStoryEditor, extractNarrativeTextFromHtml, plainTextToHtml } from "../components/RichStoryEditor";
+import {
+  RichStoryEditor,
+  RichStoryEditorHandle,
+  extractNarrativeTextFromHtml,
+  plainTextToHtml,
+} from "../components/RichStoryEditor";
+import { GrammarCheckerDialog } from "../components/GrammarCheckerDialog";
 import { RichChapterContent } from "../components/RichChapterContent";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LANGUAGE_LABELS, LanguageCode } from "../i18n/translations";
-import { Chapter, Genre, ImageProviderStatus, SceneSuggestion, Story } from "../types";
+import { Chapter, Genre, GrammarCheckResult, ImageProviderStatus, SceneSuggestion, Story } from "../types";
 
 interface CharacterSketch {
   name: string;
@@ -114,6 +121,7 @@ export function AIWriterPage() {
 
   // Story document state
   const [editingStoryId, setEditingStoryId] = useState<number | null>(null);
+  const [storyAuthorId, setStoryAuthorId] = useState<number | null>(null);
   const [storyStatus, setStoryStatus] = useState<"draft" | "published">("draft");
   const [genre, setGenre] = useState("Adventure");
   const [language, setLanguage] = useState<LanguageCode>(globalLanguage);
@@ -168,10 +176,18 @@ export function AIWriterPage() {
   const [chapterLoading, setChapterLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // AI Grammar Checker & Writing Improver modal state
+  const [grammarOpen, setGrammarOpen] = useState(false);
+  const [grammarMode, setGrammarMode] = useState<"grammar" | "improve">("grammar");
+  const [grammarLoading, setGrammarLoading] = useState(false);
+  const [grammarError, setGrammarError] = useState("");
+  const [grammarResult, setGrammarResult] = useState<GrammarCheckResult | null>(null);
+
   const previewDialogRef = useRef<HTMLDialogElement | null>(null);
   const publishDialogRef = useRef<HTMLDialogElement | null>(null);
   const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
   const skipNextAutosaveRef = useRef<boolean>(false);
+  const editorApiRef = useRef<RichStoryEditorHandle | null>(null);
 
   useEffect(() => {
     if (!editingStoryId) {
@@ -200,6 +216,7 @@ export function AIWriterPage() {
         const s = res.story;
         skipNextAutosaveRef.current = true;
         setEditingStoryId(s.id);
+        setStoryAuthorId(s.author_id);
         setStoryStatus(s.status === "published" ? "published" : "draft");
         setTitle(s.title);
         setDescription(s.description);
@@ -237,6 +254,8 @@ export function AIWriterPage() {
   }, [searchParams]);
 
   const activeChapter = chapters[activeChapterIdx] || chapters[0];
+  const canEditStory =
+    !editingStoryId || storyAuthorId === null || !user || storyAuthorId === user.id || user.role === "admin";
 
   // Live Word Count, Character Count & Reading Time Metrics
   const stats = useMemo(() => {
@@ -320,7 +339,7 @@ export function AIWriterPage() {
 
   // Silent background DB autosave (only preserves current status: drafts stay drafts, published stay published)
   useEffect(() => {
-    if (!user) return;
+    if (!user || !canEditStory) return;
     if (skipNextAutosaveRef.current) {
       skipNextAutosaveRef.current = false;
       return;
@@ -947,6 +966,7 @@ export function AIWriterPage() {
 
       skipNextAutosaveRef.current = true;
       setEditingStoryId(res.story.id);
+      setStoryAuthorId(res.story.author_id);
       setStoryStatus(res.story.status === "published" ? "published" : "draft");
       setCoverUrl(res.story.cover_url);
       setChapters(
@@ -973,8 +993,76 @@ export function AIWriterPage() {
     }
   };
 
+  const runGrammarCheck = async (mode: "grammar" | "improve" = "grammar") => {
+    if (!canEditStory) {
+      notify("You can only edit and run grammar checks on your own drafts or published stories.", "error");
+      return;
+    }
+    const htmlSnap = activeChapter?.content_html?.trim()
+      ? activeChapter.content_html
+      : plainTextToHtml(activeChapter?.content || "");
+    const plainSnap = (activeChapter?.content || extractNarrativeTextFromHtml(htmlSnap)).trim();
+    if (!plainSnap) {
+      notify("Please write some chapter text before running Check Grammar with AI.", "error");
+      return;
+    }
+
+    setGrammarMode(mode);
+    setGrammarError("");
+    setGrammarOpen(true);
+    setGrammarLoading(true);
+    try {
+      const res = await api.post<GrammarCheckResult>(
+        "/api/ai/writer/grammar-check",
+        {
+          story_id: editingStoryId || undefined,
+          chapter_number: activeChapter?.chapter_number || activeChapterIdx + 1,
+          chapter_title: activeChapter?.title || "",
+          content: plainSnap,
+          content_html: htmlSnap,
+          language,
+          genre,
+          writing_style: writingStyle,
+          mode,
+        },
+        { timeoutMs: 240000 }
+      );
+      setGrammarResult(res);
+    } catch (err: any) {
+      setGrammarError(err?.message || "AI Grammar Checker is currently unavailable. Please retry.");
+    } finally {
+      setGrammarLoading(false);
+    }
+  };
+
+  const handleApplyGrammarChanges = (correctedHtml: string) => {
+    if (!canEditStory || !correctedHtml.trim()) return;
+    if (editorApiRef.current) {
+      editorApiRef.current.applyHtml(correctedHtml);
+    } else {
+      const plain = extractNarrativeTextFromHtml(correctedHtml);
+      setChapters((prev) =>
+        prev.map((c, idx) =>
+          idx === activeChapterIdx ? { ...c, content_html: correctedHtml, content: plain } : c
+        )
+      );
+      setEditorRevision((r) => r + 1);
+    }
+    setGrammarOpen(false);
+    notify(
+      grammarMode === "improve" ? "Applied AI writing improvements to chapter!" : "Applied AI grammar corrections to chapter!",
+      "success"
+    );
+  };
+
   return (
     <main id="main-content" className="container" style={{ paddingBlock: "1.4rem", display: "grid", gap: "1.15rem" }}>
+      {!canEditStory && (
+        <div role="alert" className="panel" style={{ borderColor: "rgba(248,113,113,0.45)", background: "rgba(220,38,38,0.14)", display: "flex", alignItems: "center", gap: "0.65rem" }}>
+          <AlertTriangle size={18} color="#fca5a5" />
+          <span>You are viewing another author&apos;s story in read-only mode. Only your own drafts or published stories can be edited or checked with AI Grammar Checker.</span>
+        </div>
+      )}
       {/* Distraction-Free Document Top Bar */}
       <section className="panel" style={{ display: "grid", gap: "0.85rem", padding: "1rem 1.2rem" }} aria-label="Story Document Header">
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
@@ -1012,13 +1100,13 @@ export function AIWriterPage() {
             >
               <Wand2 size={15} /> {aiDrawerOpen ? "Hide AI Panel" : "AI Assistant"}
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => persistStory("draft")}>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={saving || !canEditStory} onClick={() => persistStory("draft")}>
               <Save size={15} /> {t("save_draft")}
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => previewDialogRef.current?.showModal()}>
               <Eye size={15} /> {t("ai_preview_btn")}
             </button>
-            <button type="button" className="btn btn-amber btn-sm" onClick={() => publishDialogRef.current?.showModal()}>
+            <button type="button" className="btn btn-amber btn-sm" disabled={!canEditStory} onClick={() => publishDialogRef.current?.showModal()}>
               <CheckCircle2 size={15} /> {t("publish_story")}
             </button>
           </div>
@@ -1298,23 +1386,34 @@ export function AIWriterPage() {
                 <input
                   aria-label="Chapter Title"
                   className="input"
-                  style={{ flex: "1 1 260px", fontFamily: "var(--font-serif)", fontSize: "1.12rem", fontWeight: 700 }}
+                  style={{ flex: "1 1 240px", fontFamily: "var(--font-serif)", fontSize: "1.12rem", fontWeight: 700 }}
+                  disabled={!canEditStory}
                   value={activeChapter.title}
                   onChange={(e) => updateChapterTitle(activeChapterIdx, e.target.value)}
                   placeholder={`Chapter ${activeChapterIdx + 1} title...`}
                 />
-                <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                  <Clock size={14} />
-                  {autosaveState === "saving"
-                    ? "Autosaving draft..."
-                    : autosaveState === "saved"
-                    ? `Saved ${lastSavedAt}`
-                    : autosaveState === "dirty"
-                    ? "Unsaved edits..."
-                    : autosaveState === "error"
-                    ? "Autosave paused"
-                    : "Ready"}
-                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.65rem" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={!canEditStory || grammarLoading}
+                    onClick={() => runGrammarCheck("grammar")}
+                  >
+                    <SpellCheck size={15} /> {grammarLoading ? "Checking..." : "Check Grammar with AI"}
+                  </button>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                    <Clock size={14} />
+                    {autosaveState === "saving"
+                      ? "Autosaving draft..."
+                      : autosaveState === "saved"
+                      ? `Saved ${lastSavedAt}`
+                      : autosaveState === "dirty"
+                      ? "Unsaved edits..."
+                      : autosaveState === "error"
+                      ? "Autosave paused"
+                      : "Ready"}
+                  </span>
+                </div>
               </div>
 
               <RichStoryEditor
@@ -1323,6 +1422,8 @@ export function AIWriterPage() {
                 chapterNumber={activeChapterIdx + 1}
                 initialHtml={activeChapter.content_html || ""}
                 initialPlainText={activeChapter.content || ""}
+                editable={canEditStory}
+                editorApiRef={editorApiRef}
                 onChange={(pl) => handleEditorChange(activeChapterIdx, pl)}
                 onRegenerateAIImage={imageProviderStatus?.available ? handleRegenerateAIImage : undefined}
               />
@@ -1355,6 +1456,19 @@ export function AIWriterPage() {
           )}
         </section>
       </div>
+
+      {/* AI Grammar Checker & Improver Preview Modal */}
+      <GrammarCheckerDialog
+        open={grammarOpen}
+        chapterTitle={activeChapter?.title || ""}
+        loading={grammarLoading}
+        activeMode={grammarMode}
+        error={grammarError}
+        result={grammarResult}
+        onRunMode={(mode) => runGrammarCheck(mode)}
+        onApplyChanges={handleApplyGrammarChanges}
+        onCancel={() => setGrammarOpen(false)}
+      />
 
       {/* Delete Chapter Confirmation Dialog */}
       <dialog ref={deleteDialogRef} className="sv-dialog" closedby="any" aria-labelledby="del-ch-title">

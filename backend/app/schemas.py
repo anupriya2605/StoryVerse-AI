@@ -192,3 +192,15 @@ class AIGenerateSceneImageRequest(BaseModel):
     caption: str = ""
     aspect_ratio: str = "16:9"
     force_regenerate: bool = False
+
+
+class AIGrammarCheckRequest(BaseModel):
+    story_id: Optional[int] = None
+    chapter_number: int = Field(default=1, ge=1)
+    chapter_title: Optional[str] = ""
+    content: str = Field(default="", max_length=60000)
+    content_html: str = Field(default="", max_length=150000)
+    language: LanguageCode = "en"
+    genre: str = Field(default="Drama", max_length=80)
+    writing_style: str = Field(default="", max_length=80)
+    mode: Literal["grammar", "improve"] = "grammar"

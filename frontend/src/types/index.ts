@@ -118,6 +118,28 @@ export interface ImageProviderStatus {
   reason: string;
 }
 
+export interface GrammarBlockDiff {
+  id: number;
+  original: string;
+  corrected: string;
+  changed: boolean;
+}
+
+export interface GrammarCheckResult {
+  mode: "grammar" | "improve";
+  language: LanguageCode;
+  original_html: string;
+  corrected_html: string;
+  original_text: string;
+  corrected_text: string;
+  summary: string;
+  changes_count: number;
+  has_changes: boolean;
+  block_diffs: GrammarBlockDiff[];
+  provider: string;
+  model: string;
+}
+
 export interface Review {
   id: number;
   user_id: number;

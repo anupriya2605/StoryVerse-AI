@@ -1168,6 +1168,68 @@
     animation: svspin 1s linear infinite;
   }
 
+  /* AI Grammar Checker & Diff Comparison */
+  .sv-grammar-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+  }
+  .sv-grammar-summary {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--radius-md);
+    background: rgba(139, 92, 246, 0.1);
+    border: 1px solid rgba(167, 139, 250, 0.32);
+  }
+  .sv-compare-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+  @media (max-width: 720px) {
+    .sv-compare-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .sv-compare-pane {
+    padding: 0.7rem 0.85rem;
+    border-radius: 10px;
+    background: rgba(7, 11, 23, 0.65);
+    border: 1px solid var(--border-subtle);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .sv-compare-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+  }
+  .sv-diff-del {
+    background: rgba(239, 68, 68, 0.24);
+    color: #fecaca;
+    padding: 0.05em 0.24em;
+    border-radius: 4px;
+    text-decoration: line-through;
+  }
+  .sv-diff-ins {
+    background: rgba(16, 185, 129, 0.24);
+    color: #a7f3d0;
+    padding: 0.05em 0.24em;
+    border-radius: 4px;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
   /* Progress Bar */
   .progress-track {
     inline-size: 100%;

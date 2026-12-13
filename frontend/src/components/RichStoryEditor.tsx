@@ -23,7 +23,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { ChangeEvent, MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { StoryImageExtension } from "./StoryImageExtension";
@@ -146,6 +146,10 @@ function getImagePositionSlots(ed: ReturnType<typeof useEditor>): ImagePositionS
 const TEXT_COLORS = ["#f8fafc", "#cbd5e1", "#fbbf24", "#c4b5fd", "#fda4af", "#6ee7b7", "#60a5fa", "#f87171"];
 const HIGHLIGHT_COLORS = ["", "#854d0e", "#5b21b6", "#166534", "#9f1239", "#1e40af"];
 
+export interface RichStoryEditorHandle {
+  applyHtml: (html: string) => void;
+}
+
 export interface RichStoryEditorProps {
   chapterKey: string;
   storyId: number | null;
@@ -153,6 +157,8 @@ export interface RichStoryEditorProps {
   initialHtml: string;
   initialPlainText: string;
   placeholder?: string;
+  editable?: boolean;
+  editorApiRef?: MutableRefObject<RichStoryEditorHandle | null>;
   onChange: (payload: { html: string; json: string; plain: string }) => void;
   onRegenerateAIImage?: (prompt: string, caption: string) => Promise<string | null>;
 }
@@ -164,6 +170,8 @@ export function RichStoryEditor({
   initialHtml,
   initialPlainText,
   placeholder,
+  editable = true,
+  editorApiRef,
   onChange,
   onRegenerateAIImage,
 }: RichStoryEditorProps) {
@@ -319,7 +327,19 @@ export function RichStoryEditor({
 
   useEffect(() => {
     editorRef.current = editor;
-  }, [editor]);
+    if (editor) {
+      editor.setEditable(editable);
+    }
+    if (editorApiRef) {
+      editorApiRef.current = editor
+        ? {
+            applyHtml: (nextHtml: string) => {
+              editor.chain().focus().setContent(nextHtml, { emitUpdate: true }).run();
+            },
+          }
+        : null;
+    }
+  }, [editor, editable, editorApiRef]);
 
   // Load new content only when switching chapters or receiving fresh AI generation/regeneration
   useEffect(() => {

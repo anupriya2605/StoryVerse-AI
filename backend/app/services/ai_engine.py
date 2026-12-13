@@ -115,7 +115,15 @@ def get_ai_runtime_config() -> dict[str, Any]:
     }
 
 
-def _call_ollama(url: str, model: str, system_prompt: str, user_prompt: str, json_mode: bool = False, max_tokens: int = 1600) -> str:
+def _call_ollama(
+    url: str,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    json_mode: bool = False,
+    max_tokens: int = 1600,
+    temperature: Optional[float] = None,
+) -> str:
     payload: dict[str, Any] = {
         "model": model,
         "messages": [
@@ -126,7 +134,7 @@ def _call_ollama(url: str, model: str, system_prompt: str, user_prompt: str, jso
         "think": False,
         "keep_alive": "15m",
         "options": {
-            "temperature": 0.78,
+            "temperature": 0.78 if temperature is None else temperature,
             "num_predict": max_tokens,
         },
     }
@@ -148,7 +156,14 @@ def _call_ollama(url: str, model: str, system_prompt: str, user_prompt: str, jso
         raise AIProviderError(f"Could not connect to local Ollama at {url}: {exc}") from exc
 
 
-def _call_gemini(api_key: str, model: str, system_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
+def _call_gemini(
+    api_key: str,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    json_mode: bool = False,
+    temperature: Optional[float] = None,
+) -> str:
     try:
         from google import genai
         from google.genai import types
@@ -156,7 +171,7 @@ def _call_gemini(api_key: str, model: str, system_prompt: str, user_prompt: str,
         client = genai.Client(api_key=api_key)
         cfg_kwargs: dict[str, Any] = {
             "system_instruction": system_prompt,
-            "temperature": 0.8,
+            "temperature": 0.8 if temperature is None else temperature,
         }
         if json_mode:
             cfg_kwargs["response_mime_type"] = "application/json"
@@ -174,7 +189,16 @@ def _call_gemini(api_key: str, model: str, system_prompt: str, user_prompt: str,
         raise AIProviderError(f"Gemini API request failed: {exc}") from exc
 
 
-def _call_openai(api_key: str, base_url: str, model: str, system_prompt: str, user_prompt: str, json_mode: bool = False, max_tokens: int = 1600) -> str:
+def _call_openai(
+    api_key: str,
+    base_url: str,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    json_mode: bool = False,
+    max_tokens: int = 1600,
+    temperature: Optional[float] = None,
+) -> str:
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     payload: dict[str, Any] = {
         "model": model,
@@ -182,7 +206,7 @@ def _call_openai(api_key: str, base_url: str, model: str, system_prompt: str, us
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": 0.8,
+        "temperature": 0.8 if temperature is None else temperature,
         "max_tokens": max_tokens,
     }
     if json_mode:
@@ -209,6 +233,7 @@ def invoke_llm(
     max_tokens: int = 1600,
     provider_override: Optional[str] = None,
     model_override: Optional[str] = None,
+    temperature: Optional[float] = None,
 ) -> tuple[str, str, str]:
     cfg = get_ai_runtime_config()
     provider = provider_override or cfg["active_provider"]
@@ -220,19 +245,19 @@ def invoke_llm(
         if not secrets["gemini_key"]:
             raise AIProviderError("Gemini API key is not configured.")
         model = model_override or cfg["gemini_model"]
-        text = _call_gemini(secrets["gemini_key"], model, system_prompt, user_prompt, json_mode=json_mode)
+        text = _call_gemini(secrets["gemini_key"], model, system_prompt, user_prompt, json_mode=json_mode, temperature=temperature)
         return text, "gemini", model
 
     if provider == "openai":
         if not secrets["openai_key"]:
             raise AIProviderError("OpenAI API key is not configured.")
         model = model_override or cfg["openai_model"]
-        text = _call_openai(secrets["openai_key"], cfg["openai_base_url"], model, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens)
+        text = _call_openai(secrets["openai_key"], cfg["openai_base_url"], model, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
         return text, "openai", model
 
     if provider == "ollama" or cfg["ollama_online"]:
         model = model_override or cfg["ollama_model"]
-        text = _call_ollama(cfg["ollama_url"], model, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens)
+        text = _call_ollama(cfg["ollama_url"], model, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
         return text, "ollama", model
 
     raise AIProviderError(

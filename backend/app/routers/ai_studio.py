@@ -7,14 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from ..database import db_session
 from ..deps import get_current_user
 from ..schemas import (
     AIAnalyzeScenesRequest,
     AIChapterRequest,
     AIGenerateSceneImageRequest,
+    AIGrammarCheckRequest,
     AITranslateRequest,
     AIWriterGenerateRequest,
 )
+from ..services.grammar_service import run_grammar_and_writing_check
 from ..services.ai_engine import (
     AIProviderError,
     generate_single_chapter,
@@ -220,3 +223,38 @@ async def api_generate_scene_image(
         aspect_ratio=payload.aspect_ratio,
         force_regenerate=payload.force_regenerate,
     )
+
+
+@router.post("/writer/grammar-check")
+def api_grammar_check(
+    payload: AIGrammarCheckRequest,
+    user: dict = Depends(get_current_user),
+) -> dict:
+    if payload.story_id is not None:
+        with db_session() as conn:
+            story = conn.execute(
+                "SELECT id, author_id, status FROM stories WHERE id = ?",
+                (payload.story_id,),
+            ).fetchone()
+        if not story:
+            raise HTTPException(status_code=404, detail="Story not found.")
+        if story["author_id"] != user["id"] and user.get("role") != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="You can only run AI grammar checks on your own drafts or published stories.",
+            )
+
+    try:
+        return run_grammar_and_writing_check(
+            content_html=payload.content_html,
+            content=payload.content,
+            language=payload.language,
+            mode=payload.mode,
+            chapter_title=payload.chapter_title or "",
+            genre=payload.genre,
+            writing_style=payload.writing_style or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
