@@ -99,12 +99,17 @@ export function StoryReaderPage() {
         comments: StoryComment[];
       }>(`/api/stories/${id}?increment_view=${incView ? "true" : "false"}&preferred_language=${encodeURIComponent(language)}`);
 
+      if (!res?.story || typeof res.story !== "object") {
+        throw new Error("Story data is unavailable.");
+      }
+
+      const safeChapters = Array.isArray(res.chapters) ? res.chapters : [];
       const isAvailable = res.requested_language_available !== false;
       setRequestedLangAvailable(isAvailable);
-      setAvailableTranslations(res.available_translations || []);
+      setAvailableTranslations(Array.isArray(res.available_translations) ? res.available_translations : []);
       setStory(res.story);
-      setReviews(res.reviews || []);
-      setComments(res.comments || []);
+      setReviews(Array.isArray(res.reviews) ? res.reviews : []);
+      setComments(Array.isArray(res.comments) ? res.comments : []);
       setTranslatedText("");
       setTranslateTarget("");
 
@@ -127,9 +132,9 @@ export function StoryReaderPage() {
       const voicesForStory = LANGUAGE_VOICES_MAP[res.story.language] || LANGUAGE_VOICES_MAP.en;
       setSelectedVoice(voicesForStory[0]?.id || "");
 
-      setChapters(res.chapters);
+      setChapters(safeChapters);
       const savedCh = res.story.reading_progress?.chapter_number;
-      if (savedCh && savedCh >= 1 && savedCh <= res.chapters.length) {
+      if (savedCh && savedCh >= 1 && savedCh <= safeChapters.length) {
         setChapterIdx(savedCh - 1);
       } else {
         setChapterIdx(0);
@@ -539,8 +544,8 @@ export function StoryReaderPage() {
               <span className="badge badge-amber"><Sparkles size={12} /> {t("badge_ai_full")}</span>
             )}
             <span style={{ fontSize: "0.86rem", color: "#fbbf24", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
-              <Star size={14} fill={story.ratings_count > 0 ? "#fbbf24" : "none"} stroke="#fbbf24" />{" "}
-              {story.ratings_count > 0 ? `${story.avg_rating.toFixed(1)} (${story.ratings_count})` : t("badge_new_unrated")}
+              <Star size={14} fill={(story.ratings_count || 0) > 0 ? "#fbbf24" : "none"} stroke="#fbbf24" />{" "}
+              {(story.ratings_count || 0) > 0 ? `${Number(story.avg_rating || 0).toFixed(1)} (${story.ratings_count})` : t("badge_new_unrated")}
             </span>
           </div>
 
@@ -902,7 +907,7 @@ export function StoryReaderPage() {
 
         <div className="panel" style={{ display: "grid", gap: "1rem", alignContent: "start" }}>
           <h2 style={{ fontSize: "1.25rem", fontWeight: 700 }}>
-            {t("reviews_list_heading")} ({reviews.length}) · {story.ratings_count > 0 ? `${story.avg_rating.toFixed(1)}★` : t("badge_new_unrated")}
+            {t("reviews_list_heading")} ({reviews.length}) · {(story.ratings_count || 0) > 0 ? `${Number(story.avg_rating || 0).toFixed(1)}★` : t("badge_new_unrated")}
           </h2>
           {reviews.length === 0 ? (
             <p style={{ color: "var(--text-muted)" }}>{t("reviews_none")}</p>

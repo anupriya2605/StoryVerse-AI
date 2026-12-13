@@ -11,15 +11,22 @@ export function NotificationsPage() {
   const { t } = useLanguage();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const load = () => {
     if (!user) {
       setLoading(false);
       return;
     }
+    setLoading(true);
+    setError("");
     api
       .get<{ notifications: NotificationItem[] }>("/api/notifications")
-      .then((res) => setItems(res.notifications || []))
+      .then((res) => setItems(Array.isArray(res?.notifications) ? res.notifications : []))
+      .catch((err) => {
+        setItems([]);
+        setError(err?.message || "Could not load notifications.");
+      })
       .finally(() => setLoading(false));
   };
 
@@ -49,13 +56,26 @@ export function NotificationsPage() {
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={async () => {
-            await api.post("/api/notifications/read-all");
-            setItems((prev) => prev.map((x) => ({ ...x, is_read: true })));
+            try {
+              await api.post("/api/notifications/read-all");
+              setItems((prev) => prev.map((x) => ({ ...x, is_read: true })));
+            } catch (err: any) {
+              setError(err?.message || "Could not update notifications.");
+            }
           }}
         >
           <CheckCheck size={15} /> {t("notif_mark_read")}
         </button>
       </div>
+
+      {error && (
+        <div className="panel" role="alert" style={{ borderColor: "var(--accent-coral)" }}>
+          <p>{error}</p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={load} style={{ marginTop: "0.5rem" }}>
+            {t("btn_retry")}
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="skeleton" style={{ blockSize: "240px" }} />

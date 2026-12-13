@@ -1,5 +1,6 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { AudioDock } from "./components/AudioDock";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Navbar } from "./components/Navbar";
 import { AudioProvider } from "./context/AudioContext";
 import { AuthProvider } from "./context/AuthContext";
@@ -15,6 +16,28 @@ import { LibraryPage } from "./pages/LibraryPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { StoryReaderPage } from "./pages/StoryReaderPage";
 
+function AppRoutes() {
+  const location = useLocation();
+  return (
+    <ErrorBoundary resetKey={location.pathname}>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/discover" element={<DiscoverPage />} />
+        <Route path="/ai-writer" element={<AIWriterPage />} />
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/stories/:id" element={<StoryReaderPage />} />
+        <Route path="/authors/:id" element={<AuthorProfilePage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/admin" element={<AdminDashboardPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/profile-setup" element={<ProfileSetupPage />} />
+      </Routes>
+    </ErrorBoundary>
+  );
+}
+
 export function App() {
   return (
     <BrowserRouter>
@@ -27,20 +50,7 @@ export function App() {
                   Skip to main content
                 </a>
                 <Navbar />
-                <Routes>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/discover" element={<DiscoverPage />} />
-                  <Route path="/ai-writer" element={<AIWriterPage />} />
-                  <Route path="/library" element={<LibraryPage />} />
-                  <Route path="/stories/:id" element={<StoryReaderPage />} />
-                  <Route path="/authors/:id" element={<AuthorProfilePage />} />
-                  <Route path="/notifications" element={<NotificationsPage />} />
-                  <Route path="/admin" element={<AdminDashboardPage />} />
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/signup" element={<SignupPage />} />
-                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                  <Route path="/profile-setup" element={<ProfileSetupPage />} />
-                </Routes>
+                <AppRoutes />
                 <AudioDock />
               </div>
             </AudioProvider>

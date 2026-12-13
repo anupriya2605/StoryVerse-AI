@@ -28,12 +28,12 @@ export function AdminDashboardPage() {
 
   const loadAll = () => {
     if (!isAdmin) return;
-    api.get("/api/admin/overview").then(setOverview).catch(() => {});
-    api.get<{ users: any[] }>("/api/admin/users").then((r) => setUsers(r.users)).catch(() => {});
-    api.get<{ stories: any[] }>(`/api/admin/stories${aiOnly ? "?ai_only=true" : ""}`).then((r) => setStories(r.stories)).catch(() => {});
-    api.get<{ genres: any[] }>("/api/admin/genres").then((r) => setGenres(r.genres)).catch(() => {});
-    api.get<{ reports: any[] }>("/api/admin/reports").then((r) => setReports(r.reports)).catch(() => {});
-    api.get<{ feedback: any[] }>("/api/admin/feedback").then((r) => setFeedback(r.feedback)).catch(() => {});
+    api.get("/api/admin/overview").then((r) => setOverview(r && typeof r === "object" ? r : null)).catch(() => {});
+    api.get<{ users: any[] }>("/api/admin/users").then((r) => setUsers(Array.isArray(r?.users) ? r.users : [])).catch(() => setUsers([]));
+    api.get<{ stories: any[] }>(`/api/admin/stories${aiOnly ? "?ai_only=true" : ""}`).then((r) => setStories(Array.isArray(r?.stories) ? r.stories : [])).catch(() => setStories([]));
+    api.get<{ genres: any[] }>("/api/admin/genres").then((r) => setGenres(Array.isArray(r?.genres) ? r.genres : [])).catch(() => setGenres([]));
+    api.get<{ reports: any[] }>("/api/admin/reports").then((r) => setReports(Array.isArray(r?.reports) ? r.reports : [])).catch(() => setReports([]));
+    api.get<{ feedback: any[] }>("/api/admin/feedback").then((r) => setFeedback(Array.isArray(r?.feedback) ? r.feedback : [])).catch(() => setFeedback([]));
   };
 
   useEffect(() => {

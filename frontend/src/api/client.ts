@@ -1,4 +1,23 @@
 const TOKEN_KEY = "storyverse_token";
+const API_BASE = (
+  ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || "").trim()
+).replace(/\/$/, "");
+
+export function buildApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path) || !API_BASE) {
+    return path;
+  }
+  return path.startsWith("/") ? `${API_BASE}${path}` : `${API_BASE}/${path}`;
+}
+
+function isHtmlPayload(text: string, contentType: string | null): boolean {
+  const ct = (contentType || "").toLowerCase();
+  if (ct.includes("text/html") || ct.includes("application/xhtml")) {
+    return true;
+  }
+  const trimmed = text.trimStart().toLowerCase();
+  return trimmed.startsWith("<!doctype html") || trimmed.startsWith("<html");
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -29,7 +48,7 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
 
   let res: Response;
   try {
-    res = await fetch(path, { ...fetchOpts, headers, signal: controller.signal });
+    res = await fetch(buildApiUrl(path), { ...fetchOpts, headers, signal: controller.signal });
   } catch (err: any) {
     if (err?.name === "AbortError") {
       throw new Error("Request timed out while waiting for the server. Please try again.");
@@ -39,19 +58,35 @@ export async function apiFetch<T = any>(path: string, options: ApiRequestOptions
     window.clearTimeout(timer);
   }
 
+  const contentType = res.headers.get("content-type");
   const text = await res.text();
+  const htmlBody = isHtmlPayload(text, contentType);
+
   let data: any = {};
-  if (text) {
+  let jsonParseFailed = false;
+  if (text && !htmlBody) {
     try {
       data = JSON.parse(text);
     } catch {
+      jsonParseFailed = true;
       data = { detail: text };
     }
   }
+
   if (!res.ok) {
+    if (htmlBody) {
+      throw new Error(`Backend API is unavailable (HTTP ${res.status}).`);
+    }
     const message = data?.detail || data?.message || `Request failed (${res.status})`;
     throw new Error(typeof message === "string" ? message : JSON.stringify(message));
   }
+
+  if (res.status !== 204 && (htmlBody || jsonParseFailed)) {
+    throw new Error(
+      "Backend API is unavailable. Please ensure the StoryVerse server is running or configured."
+    );
+  }
+
   return data as T;
 }
 
@@ -72,7 +107,7 @@ export async function apiStreamNdjson(
 
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetch(buildApiUrl(path), {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -86,9 +121,13 @@ export async function apiStreamNdjson(
     throw new Error(err?.message || "Could not connect to AI generation service.");
   }
 
+  const contentType = res.headers.get("content-type");
   if (!res.ok) {
     window.clearTimeout(timer);
     const errText = await res.text();
+    if (isHtmlPayload(errText, contentType)) {
+      throw new Error(`AI generation backend is unavailable (HTTP ${res.status}).`);
+    }
     let msg = `AI generation failed (${res.status})`;
     try {
       const parsed = JSON.parse(errText);
@@ -97,6 +136,11 @@ export async function apiStreamNdjson(
       if (errText) msg = errText;
     }
     throw new Error(msg);
+  }
+
+  if (isHtmlPayload("", contentType)) {
+    window.clearTimeout(timer);
+    throw new Error("AI generation backend is unavailable.");
   }
 
   const reader = res.body?.getReader();

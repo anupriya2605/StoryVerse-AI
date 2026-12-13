@@ -54,22 +54,43 @@ export function AuthorProfilePage() {
 
   const [data, setData] = useState<AuthorDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [colTitle, setColTitle] = useState("");
   const [colDesc, setColDesc] = useState("");
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>("");
 
   const loadAuthor = () => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError("");
     api
       .get<AuthorDetailResponse>(`/api/authors/${id}?language=${encodeURIComponent(language)}`)
       .then((res) => {
-        setData(res);
-        if (res.collections?.length && !selectedCollectionId) {
-          setSelectedCollectionId(String(res.collections[0].id));
+        if (!res?.author || typeof res.author !== "object") {
+          throw new Error("Author profile data is unavailable.");
+        }
+        const normalized: AuthorDetailResponse = {
+          ...res,
+          collections: Array.isArray(res.collections) ? res.collections : [],
+          popular_stories: Array.isArray(res.popular_stories) ? res.popular_stories : [],
+          recent_stories: Array.isArray(res.recent_stories) ? res.recent_stories : [],
+          other_language_originals: Array.isArray(res.other_language_originals) ? res.other_language_originals : [],
+          activity: Array.isArray(res.activity) ? res.activity : [],
+        };
+        setData(normalized);
+        if (normalized.collections.length && !selectedCollectionId) {
+          setSelectedCollectionId(String(normalized.collections[0].id));
         }
       })
-      .catch((err) => notify(err?.message || "Could not load author profile.", "error"))
+      .catch((err) => {
+        setData(null);
+        const msg = err?.message || "Could not load author profile.";
+        setError(msg);
+        notify(msg, "error");
+      })
       .finally(() => setLoading(false));
   };
 
@@ -77,7 +98,7 @@ export function AuthorProfilePage() {
     loadAuthor();
   }, [id, user?.id, language]);
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <main id="main-content" className="container" style={{ paddingBlock: "2rem" }}>
         <div className="skeleton" style={{ blockSize: "340px" }} />
@@ -85,7 +106,33 @@ export function AuthorProfilePage() {
     );
   }
 
-  const { author, collections, popular_stories, recent_stories, other_language_originals = [], activity } = data;
+  if (error || !data || !data.author) {
+    return (
+      <main id="main-content" className="container" style={{ paddingBlock: "3rem", maxInlineSize: "620px" }}>
+        <div className="panel" role="alert" style={{ borderColor: "var(--accent-coral)", display: "grid", gap: "0.75rem" }}>
+          <h1 style={{ fontFamily: "var(--font-serif)" }}>Unable to load author profile</h1>
+          <p style={{ color: "var(--text-secondary)" }}>{error || "Author profile not found."}</p>
+          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={loadAuthor}>
+              {t("btn_retry")}
+            </button>
+            <Link to="/" className="btn btn-secondary btn-sm">
+              Back Home
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const {
+    author,
+    collections = [],
+    popular_stories = [],
+    recent_stories = [],
+    other_language_originals = [],
+    activity = [],
+  } = data;
   const isOwner = user && user.id === author.id;
   const activeLangLabel = LANGUAGE_LABELS[language as LanguageCode]?.name || language.toUpperCase();
 
@@ -141,7 +188,7 @@ export function AuthorProfilePage() {
               <img src={author.avatar_url} alt={author.display_name} style={{ inlineSize: "92px", blockSize: "92px", borderRadius: "50%", objectFit: "cover", border: "3px solid var(--accent-amber)" }} />
             ) : (
               <div style={{ inlineSize: "92px", blockSize: "92px", borderRadius: "50%", background: "linear-gradient(135deg, var(--accent-purple), var(--accent-amber))", color: "#090d1a", display: "grid", placeItems: "center", fontWeight: 800, fontSize: "1.8rem" }}>
-                {author.display_name.slice(0, 2).toUpperCase()}
+                {(author.display_name || author.username || "A").slice(0, 2).toUpperCase()}
               </div>
             )}
 
@@ -183,15 +230,15 @@ export function AuthorProfilePage() {
           </div>
           <div className="panel" style={{ padding: "0.8rem" }}>
             <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{t("author_followers")}</div>
-            <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{author.total_followers}</div>
+            <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{author.total_followers ?? 0}</div>
           </div>
           <div className="panel" style={{ padding: "0.8rem" }}>
             <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{t("author_total_reads")}</div>
-            <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{author.total_views.toLocaleString()}</div>
+            <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{Number(author.total_views || 0).toLocaleString()}</div>
           </div>
           <div className="panel" style={{ padding: "0.8rem" }}>
             <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{t("author_story_likes")}</div>
-            <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{author.total_likes.toLocaleString()}</div>
+            <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{Number(author.total_likes || 0).toLocaleString()}</div>
           </div>
         </div>
       </section>
@@ -267,10 +314,10 @@ export function AuthorProfilePage() {
           {recent_stories.map((s) => (
             <article key={s.id} className="panel" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
               <div style={{ display: "grid", gap: "0.25rem" }}>
-                <span className="badge" style={{ justifySelf: "start" }}>{tg(s.genre)} · {LANGUAGE_LABELS[s.language as LanguageCode]?.native || s.language.toUpperCase()}</span>
+                <span className="badge" style={{ justifySelf: "start" }}>{tg(s.genre)} · {LANGUAGE_LABELS[s.language as LanguageCode]?.native || (s.language || "en").toUpperCase()}</span>
                 <h3 style={{ fontFamily: "var(--font-serif)", fontSize: "1.2rem" }}><Link to={`/stories/${s.id}`}>{s.title}</Link></h3>
                 <p style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
-                  {s.views_count} {t("lbl_reads")} · {s.likes_count} {t("lbl_likes")} · {s.ratings_count > 0 ? `${s.avg_rating.toFixed(1)}★` : t("badge_new_unrated")}
+                  {s.views_count ?? 0} {t("lbl_reads")} · {s.likes_count ?? 0} {t("lbl_likes")} · {(s.ratings_count || 0) > 0 ? `${Number(s.avg_rating || 0).toFixed(1)}★` : t("badge_new_unrated")}
                 </p>
               </div>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>

@@ -37,6 +37,20 @@ interface LibraryData {
 
 type LibTab = "continue" | "bookmarks" | "history" | "drafts" | "published" | "authors" | "audio";
 
+const asArray = <T,>(val: unknown): T[] => (Array.isArray(val) ? val : []);
+
+function normalizeLibraryData(raw: any): LibraryData {
+  return {
+    bookmarked: asArray<Story>(raw?.bookmarked),
+    reading_history: asArray<Story>(raw?.reading_history),
+    continue_reading: asArray<Story>(raw?.continue_reading),
+    drafts: asArray<Story>(raw?.drafts),
+    published: asArray<Story>(raw?.published),
+    followed_authors: asArray<AuthorCard>(raw?.followed_authors),
+    audio_history: asArray<LibraryData["audio_history"][number]>(raw?.audio_history),
+  };
+}
+
 export function LibraryPage() {
   const { user } = useAuth();
   const { t, tg } = useLanguage();
@@ -46,6 +60,7 @@ export function LibraryPage() {
   const [tab, setTab] = useState<LibTab>("continue");
   const [data, setData] = useState<LibraryData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const loadLibrary = () => {
     if (!user) {
@@ -53,10 +68,16 @@ export function LibraryPage() {
       return;
     }
     setLoading(true);
+    setError("");
     api
       .get<LibraryData>("/api/stories/my-library")
-      .then(setData)
-      .catch((err) => notify(err?.message || "Could not load library.", "error"))
+      .then((res) => setData(normalizeLibraryData(res)))
+      .catch((err) => {
+        setData(null);
+        const msg = err?.message || "Could not load library.";
+        setError(msg);
+        notify(msg, "error");
+      })
       .finally(() => setLoading(false));
   };
 
@@ -93,9 +114,18 @@ export function LibraryPage() {
   };
 
   const resumeAudio = async (item: LibraryData["audio_history"][number]) => {
-    const detail = await api.get<{ story: Story; chapters: Chapter[] }>(`/api/stories/${item.story_id}`);
-    const chIdx = Math.max(0, detail.chapters.findIndex((c) => c.id === item.chapter_id));
-    await playStoryChapter(detail.story, detail.chapters, chIdx, item.voice || undefined, item.position_seconds);
+    try {
+      const detail = await api.get<{ story: Story; chapters: Chapter[] }>(`/api/stories/${item.story_id}`);
+      const chapters = Array.isArray(detail?.chapters) ? detail.chapters : [];
+      if (!detail?.story || chapters.length === 0) {
+        notify("Audio chapters are unavailable for this story.", "error");
+        return;
+      }
+      const chIdx = Math.max(0, chapters.findIndex((c) => c.id === item.chapter_id));
+      await playStoryChapter(detail.story, chapters, chIdx, item.voice || undefined, item.position_seconds);
+    } catch (err: any) {
+      notify(err?.message || "Could not resume audio.", "error");
+    }
   };
 
   const tabs: { id: LibTab; label: string; count?: number; icon: any }[] = [
@@ -140,11 +170,18 @@ export function LibraryPage() {
         })}
       </div>
 
-      {loading || !data ? (
+      {loading ? (
         <div className="story-grid">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="skeleton" style={{ blockSize: "300px" }} />
           ))}
+        </div>
+      ) : error || !data ? (
+        <div className="panel" role="alert" style={{ borderColor: "var(--accent-coral)" }}>
+          <p>{error || "Could not load library."}</p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={loadLibrary} style={{ marginTop: "0.6rem" }}>
+            {t("btn_retry")}
+          </button>
         </div>
       ) : (
         <section>
@@ -201,13 +238,13 @@ export function LibraryPage() {
                   <article key={s.id} className="panel" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
                     <div>
                       <span className="badge badge-emerald">
-                        {tg(s.genre)} · {LANGUAGE_LABELS[s.language as LanguageCode]?.native || s.language.toUpperCase()} · {s.source_story_id ? t("badge_translated") : t("badge_original")} · {t("badge_published")}
+                        {tg(s.genre)} · {LANGUAGE_LABELS[s.language as LanguageCode]?.native || (s.language || "en").toUpperCase()} · {s.source_story_id ? t("badge_translated") : t("badge_original")} · {t("badge_published")}
                       </span>
                       <h2 style={{ fontFamily: "var(--font-serif)", fontSize: "1.25rem", marginTop: "0.35rem" }}>
                         <Link to={`/stories/${s.id}`}>{s.title}</Link>
                       </h2>
                       <p style={{ color: "var(--text-muted)", fontSize: "0.84rem" }}>
-                        {s.views_count} {t("lbl_reads")} · {s.likes_count} {t("lbl_likes")} · {s.ratings_count > 0 ? `${s.avg_rating.toFixed(1)}★` : t("badge_new_unrated")}
+                        {s.views_count ?? 0} {t("lbl_reads")} · {s.likes_count ?? 0} {t("lbl_likes")} · {(s.ratings_count || 0) > 0 ? `${Number(s.avg_rating || 0).toFixed(1)}★` : t("badge_new_unrated")}
                       </p>
                     </div>
                     <div style={{ display: "flex", gap: "0.5rem" }}>

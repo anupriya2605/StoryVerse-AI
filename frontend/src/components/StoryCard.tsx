@@ -12,7 +12,8 @@ interface StoryCardProps {
 
 export function StoryCard({ story, showProgress, showReason }: StoryCardProps) {
   const { t, tg, tReason } = useLanguage();
-  const langName = LANGUAGE_LABELS[story.language]?.native || story.language.toUpperCase();
+  const langCode = story.language || "en";
+  const langName = LANGUAGE_LABELS[langCode]?.native || langCode.toUpperCase();
   const aiModelLabel = story.ai_metadata?.model || story.ai_metadata?.provider || "";
 
   return (
@@ -49,8 +50,8 @@ export function StoryCard({ story, showProgress, showReason }: StoryCardProps) {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
             <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#c4b5fd" }}>{tg(story.genre)}</span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.22rem", fontSize: "0.78rem", color: "#fbbf24", fontWeight: 700 }}>
-              <Star size={13} fill={story.ratings_count > 0 ? "#fbbf24" : "none"} stroke="#fbbf24" aria-hidden="true" />
-              {story.ratings_count > 0 ? `${story.avg_rating.toFixed(1)} (${story.ratings_count})` : t("badge_new_unrated")}
+              <Star size={13} fill={(story.ratings_count || 0) > 0 ? "#fbbf24" : "none"} stroke="#fbbf24" aria-hidden="true" />
+              {(story.ratings_count || 0) > 0 ? `${Number(story.avg_rating || 0).toFixed(1)} (${story.ratings_count})` : t("badge_new_unrated")}
             </span>
           </div>
 
@@ -90,11 +91,11 @@ export function StoryCard({ story, showProgress, showReason }: StoryCardProps) {
           <div className="story-card-meta">
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.28rem" }}>
               <Clock size={13} aria-hidden="true" />
-              {story.reading_time_minutes} {t("min_read")}
+              {story.reading_time_minutes ?? 1} {t("min_read")}
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.28rem" }}>
               <Eye size={13} aria-hidden="true" />
-              {story.views_count.toLocaleString()}
+              {Number(story.views_count || 0).toLocaleString()}
             </span>
             <Link
               to={`/stories/${story.id}`}

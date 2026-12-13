@@ -34,6 +34,24 @@ interface HomeFeed {
   latest_ai_stories: Story[];
 }
 
+const asArray = <T,>(val: unknown): T[] => (Array.isArray(val) ? val : []);
+
+function normalizeHomeFeed(raw: any): HomeFeed {
+  return {
+    active_genre: typeof raw?.active_genre === "string" ? raw.active_genre : undefined,
+    active_language: typeof raw?.active_language === "string" ? raw.active_language : undefined,
+    genre_stories: asArray<Story>(raw?.genre_stories),
+    featured: asArray<Story>(raw?.featured),
+    trending: asArray<Story>(raw?.trending),
+    recently_published: asArray<Story>(raw?.recently_published),
+    most_popular: asArray<Story>(raw?.most_popular),
+    recommended: asArray<Story>(raw?.recommended),
+    continue_reading: asArray<Story>(raw?.continue_reading),
+    new_authors: asArray<AuthorCard>(raw?.new_authors),
+    latest_ai_stories: asArray<Story>(raw?.latest_ai_stories),
+  };
+}
+
 export function HomePage() {
   const { user } = useAuth();
   const { language, t, tg, tgd } = useLanguage();
@@ -49,8 +67,8 @@ export function HomePage() {
   useEffect(() => {
     api
       .get<{ genres: Genre[] }>(`/api/genres?language=${encodeURIComponent(language)}`)
-      .then((res) => setGenres(res.genres))
-      .catch(() => {});
+      .then((res) => setGenres(Array.isArray(res?.genres) ? res.genres : []))
+      .catch(() => setGenres([]));
   }, [language]);
 
   const loadFeed = (genreFilter: string, langFilter: string) => {
@@ -63,8 +81,11 @@ export function HomePage() {
     }
     api
       .get<HomeFeed>(`/api/home?${params.toString()}`)
-      .then((data) => setFeed(data))
-      .catch((err) => setError(err?.message || "Could not load stories."))
+      .then((data) => setFeed(normalizeHomeFeed(data)))
+      .catch((err) => {
+        setFeed(null);
+        setError(err?.message || "Could not load stories.");
+      })
       .finally(() => setLoading(false));
   };
 
@@ -200,7 +221,7 @@ export function HomePage() {
                     {spotlight.title}
                   </h2>
                   <p style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
-                    {t("by_author")} {spotlight.author_name} · ★ {spotlight.ratings_count > 0 ? spotlight.avg_rating.toFixed(1) : t("badge_new_unrated")}
+                    {t("by_author")} {spotlight.author_name} · ★ {spotlight.ratings_count > 0 ? Number(spotlight.avg_rating || 0).toFixed(1) : t("badge_new_unrated")}
                   </p>
                   <p
                     style={{
@@ -456,7 +477,7 @@ export function HomePage() {
                             fontWeight: 800,
                           }}
                         >
-                          {author.display_name.slice(0, 2).toUpperCase()}
+                          {(author.display_name || author.username || "A").slice(0, 2).toUpperCase()}
                         </div>
                       )}
                       <div style={{ minInlineSize: 0 }}>

@@ -36,7 +36,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const res = await api.get<{ user: User }>("/api/auth/me");
-      setUser(res.user);
+      if (res?.user && typeof res.user === "object" && "id" in res.user) {
+        setUser(res.user);
+      } else {
+        setStoredToken(null);
+        setUser(null);
+      }
     } catch {
       setStoredToken(null);
       setUser(null);

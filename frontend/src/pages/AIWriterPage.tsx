@@ -196,7 +196,10 @@ export function AIWriterPage() {
   }, [globalLanguage, editingStoryId]);
 
   useEffect(() => {
-    api.get<{ genres: Genre[] }>("/api/genres").then((r) => setGenres(r.genres)).catch(() => {});
+    api
+      .get<{ genres: Genre[] }>("/api/genres")
+      .then((r) => setGenres(Array.isArray(r?.genres) ? r.genres : []))
+      .catch(() => setGenres([]));
     api
       .get("/api/ai/status")
       .then((res: any) => {
@@ -213,6 +216,7 @@ export function AIWriterPage() {
     api
       .get<{ story: Story; chapters: Chapter[] }>(`/api/stories/${sid}`)
       .then((res) => {
+        if (!res?.story || typeof res.story !== "object") return;
         const s = res.story;
         skipNextAutosaveRef.current = true;
         setEditingStoryId(s.id);
@@ -236,7 +240,7 @@ export function AIWriterPage() {
         setEnding(meta.ending || "");
         setCharacterStyleGuide(meta.character_style_guide || "");
         setVisualScenes(meta.visual_scenes || []);
-        const loadedChapters = (res.chapters || []).map((ch) => ({
+        const loadedChapters = (Array.isArray(res.chapters) ? res.chapters : []).map((ch) => ({
           ...ch,
           content_html: ch.content_html?.trim() ? ch.content_html : plainTextToHtml(ch.content || ""),
         }));

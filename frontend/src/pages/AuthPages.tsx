@@ -370,7 +370,10 @@ export function ProfileSetupPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.get<{ genres: Genre[] }>("/api/genres").then((r) => setGenres(r.genres)).catch(() => {});
+    api
+      .get<{ genres: Genre[] }>("/api/genres")
+      .then((r) => setGenres(Array.isArray(r?.genres) ? r.genres : []))
+      .catch(() => setGenres([]));
   }, []);
 
   useEffect(() => {

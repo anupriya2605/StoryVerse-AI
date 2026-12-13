@@ -33,7 +33,10 @@ export function DiscoverPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.get<{ genres: Genre[] }>(`/api/genres?language=${encodeURIComponent(language)}`).then((r) => setGenres(r.genres)).catch(() => {});
+    api
+      .get<{ genres: Genre[] }>(`/api/genres?language=${encodeURIComponent(language)}`)
+      .then((r) => setGenres(Array.isArray(r?.genres) ? r.genres : []))
+      .catch(() => setGenres([]));
   }, [language]);
 
   const fetchDiscover = async (queryOverride?: string) => {
@@ -54,8 +57,9 @@ export function DiscoverPage() {
 
     try {
       const res = await api.get<{ stories: Story[]; total: number }>(`/api/stories/discover?${params.toString()}`);
-      setStories(res.stories);
+      setStories(Array.isArray(res?.stories) ? res.stories : []);
     } catch (err: any) {
+      setStories([]);
       setError(err?.message || "Failed to search stories.");
     } finally {
       setLoading(false);
