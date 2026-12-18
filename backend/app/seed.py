@@ -859,9 +859,9 @@ def seed_database() -> None:
         conn.execute(
             """
             INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
-            VALUES (?, 'follow', 'New follower!', 'Ananya Sharma started following your stories.', '/profile', 0, ?)
+            VALUES (?, 'follow', 'New follower!', 'Ananya Sharma started following your stories.', ?, 0, ?)
             """,
-            (meera_id, utc_now()),
+            (meera_id, f"/authors/{reader_id}", utc_now()),
         )
         _sync_multilingual_genre_catalog(conn)
         _sync_authentic_metrics(conn)

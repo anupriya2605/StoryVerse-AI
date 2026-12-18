@@ -10,7 +10,6 @@ import {
   Eye,
   Feather,
   GripVertical,
-  ImagePlus,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -22,7 +21,7 @@ import {
   Upload,
   Wand2,
 } from "lucide-react";
-import { api, apiStreamNdjson } from "../api/client";
+import { api, apiStreamNdjson, buildApiUrl } from "../api/client";
 import {
   RichStoryEditor,
   RichStoryEditorHandle,
@@ -35,7 +34,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { LANGUAGE_LABELS, LanguageCode } from "../i18n/translations";
-import { Chapter, Genre, GrammarCheckResult, ImageProviderStatus, SceneSuggestion, Story } from "../types";
+import { Chapter, Genre, GrammarCheckResult, Story } from "../types";
 
 interface CharacterSketch {
   name: string;
@@ -53,59 +52,12 @@ const WRITING_STYLES = [
   "Poetic & Reflective",
 ];
 
-function escapeAttr(val: string): string {
-  return (val || "")
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function buildStoryFigureHtml(attrs: {
-  src: string;
-  caption?: string;
-  align?: "left" | "center" | "right";
-  width?: number;
-  source?: "upload" | "ai_generated";
-  prompt?: string;
-}): string {
-  const align = attrs.align || "center";
-  const width = Math.max(25, Math.min(100, Number(attrs.width) || 85));
-  const source = attrs.source || "upload";
-  const cap = (attrs.caption || "").trim();
-  const promptAttr = attrs.prompt ? ` data-prompt="${escapeAttr(attrs.prompt)}"` : "";
-  const capAttr = cap ? ` data-caption="${escapeAttr(cap)}"` : "";
-  const capHtml = cap ? `<figcaption>${escapeAttr(cap)}</figcaption>` : "";
-  return `<figure class="sv-story-figure sv-align-${align}" data-type="story-image" data-align="${align}" data-width="${width}" data-source="${source}"${promptAttr}><img src="${escapeAttr(attrs.src)}" alt="${escapeAttr(cap || "Story illustration")}" data-align="${align}" data-width="${width}"${capAttr} data-source="${source}" style="width: ${width}%">${capHtml}</figure>`;
-}
-
-function insertFigureAfterParagraph(html: string, plainFallback: string, afterIdx: number, figureHtml: string): string {
-  const baseHtml = html?.trim() ? html : plainTextToHtml(plainFallback);
-  const doc = new DOMParser().parseFromString(baseHtml, "text/html");
-  const blocks = Array.from(doc.body.children);
-  const temp = new DOMParser().parseFromString(figureHtml, "text/html");
-  const figNode = temp.body.firstElementChild;
-  if (!figNode) return baseHtml;
-
-  const textBlocks = blocks.filter((el) => el.tagName !== "FIGURE");
-  if (!textBlocks.length) {
-    doc.body.appendChild(figNode);
-  } else {
-    const safeIdx = Math.max(0, Math.min(afterIdx, textBlocks.length - 1));
-    const anchor = textBlocks[safeIdx];
-    anchor.insertAdjacentElement("afterend", figNode);
-  }
-  return doc.body.innerHTML;
-}
-
-function removeImageSrcFromHtml(html: string, imageUrl: string): string {
-  if (!html || !imageUrl) return html;
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.querySelectorAll("figure").forEach((fig) => {
-    const img = fig.querySelector("img");
-    if (img?.getAttribute("src") === imageUrl) fig.remove();
-  });
-  return doc.body.innerHTML;
+function resolveActiveProviderModel(status: any): string {
+  const provider = String(status?.active_provider || "").toLowerCase();
+  if (provider === "gemini") return status?.gemini_model || "";
+  if (provider === "openai") return status?.openai_model || "";
+  if (provider === "ollama") return status?.ollama_model || "";
+  return "";
 }
 
 export function AIWriterPage() {
@@ -117,7 +69,6 @@ export function AIWriterPage() {
 
   const [genres, setGenres] = useState<Genre[]>([]);
   const [aiStatus, setAiStatus] = useState<any>(null);
-  const [imageProviderStatus, setImageProviderStatus] = useState<ImageProviderStatus | null>(null);
 
   // Story document state
   const [editingStoryId, setEditingStoryId] = useState<number | null>(null);
@@ -132,16 +83,13 @@ export function AIWriterPage() {
   const [storyLength, setStoryLength] = useState<"short" | "medium" | "long">("medium");
   const [writingStyle, setWritingStyle] = useState(WRITING_STYLES[0]);
 
-  // Outline & Visual Scenes
+  // Story Outline
   const [characters, setCharacters] = useState<CharacterSketch[]>([]);
   const [beginning, setBeginning] = useState("");
   const [mainConflict, setMainConflict] = useState("");
   const [climax, setClimax] = useState("");
   const [ending, setEnding] = useState("");
   const [tags, setTags] = useState<string[]>([]);
-  const [characterStyleGuide, setCharacterStyleGuide] = useState("");
-  const [visualScenes, setVisualScenes] = useState<SceneSuggestion[]>([]);
-  const [analyzingScenes, setAnalyzingScenes] = useState(false);
 
   // Chapters initialized with a blank ready Chapter 1 for immediate manual writing
   const [chapters, setChapters] = useState<Chapter[]>([
@@ -204,7 +152,6 @@ export function AIWriterPage() {
       .get("/api/ai/status")
       .then((res: any) => {
         setAiStatus(res);
-        if (res?.image_provider_status) setImageProviderStatus(res.image_provider_status);
       })
       .catch(() => {});
   }, []);
@@ -238,8 +185,6 @@ export function AIWriterPage() {
         setMainConflict(meta.main_conflict || "");
         setClimax(meta.climax || "");
         setEnding(meta.ending || "");
-        setCharacterStyleGuide(meta.character_style_guide || "");
-        setVisualScenes(meta.visual_scenes || []);
         const loadedChapters = (Array.isArray(res.chapters) ? res.chapters : []).map((ch) => ({
           ...ch,
           content_html: ch.content_html?.trim() ? ch.content_html : plainTextToHtml(ch.content || ""),
@@ -313,8 +258,6 @@ export function AIWriterPage() {
           main_conflict: mainConflict,
           climax,
           ending,
-          character_style_guide: characterStyleGuide,
-          visual_scenes: visualScenes,
         },
         chapters: cleanChapters,
       };
@@ -336,8 +279,6 @@ export function AIWriterPage() {
       mainConflict,
       climax,
       ending,
-      characterStyleGuide,
-      visualScenes,
     ]
   );
 
@@ -376,36 +317,6 @@ export function AIWriterPage() {
     return () => window.clearTimeout(timer);
   }, [user?.id, title, description, genre, language, chapters, editingStoryId, storyStatus, buildPayload]);
 
-  const handleRegenerateAIImage = useCallback(
-    async (prompt: string, caption: string): Promise<string | null> => {
-      try {
-        const res = await api.post<{ generated: boolean; image_url?: string; reason?: string }>(
-          "/api/ai/writer/generate-image",
-          {
-            story_id: editingStoryId || undefined,
-            chapter_number: activeChapterIdx + 1,
-            prompt,
-            character_style: characterStyleGuide,
-            genre,
-            caption,
-            force_regenerate: true,
-          },
-          { timeoutMs: 120000 }
-        );
-        if (res.generated && res.image_url) {
-          notify("Scene illustration regenerated!", "success");
-          return res.image_url;
-        }
-        notify(res.reason || "Image generation provider is unavailable.", "error");
-        return null;
-      } catch (err: any) {
-        notify(err?.message || "Failed to regenerate image.", "error");
-        return null;
-      }
-    },
-    [editingStoryId, activeChapterIdx, characterStyleGuide, genre, notify]
-  );
-
   if (!user) {
     return (
       <main id="main-content" className="container" style={{ paddingBlock: "3rem", maxInlineSize: "620px" }}>
@@ -436,130 +347,6 @@ export function AIWriterPage() {
     setGenerationError("");
   };
 
-  const runVisualScenePipeline = async (
-    storyTitleVal: string,
-    generatedChapters: Chapter[],
-    generatedChars: CharacterSketch[]
-  ) => {
-    if (!generatedChapters.length) return;
-    setAnalyzingScenes(true);
-    try {
-      const analysis = await api.post<{
-        character_style_guide: string;
-        scenes: SceneSuggestion[];
-        image_provider_status: ImageProviderStatus;
-      }>(
-        "/api/ai/writer/analyze-scenes",
-        {
-          story_title: storyTitleVal || "Untitled Story",
-          genre,
-          language,
-          characters: generatedChars,
-          chapters: generatedChapters.map((c, idx) => ({
-            chapter_number: c.chapter_number || idx + 1,
-            title: c.title,
-            content: c.content,
-          })),
-        },
-        { timeoutMs: 120000 }
-      );
-
-      setCharacterStyleGuide(analysis.character_style_guide || "");
-      setImageProviderStatus(analysis.image_provider_status);
-      const scenesList: SceneSuggestion[] = analysis.scenes || [];
-      setVisualScenes(scenesList);
-
-      if (!analysis.image_provider_status?.available || !scenesList.length) {
-        return;
-      }
-
-      // Auto-generate and insert images for the analyzed scene transitions
-      const updatedScenes: SceneSuggestion[] = [...scenesList];
-      let nextChapters = [...generatedChapters];
-
-      for (let sIdx = 0; sIdx < updatedScenes.length; sIdx++) {
-        const sc = updatedScenes[sIdx];
-        updatedScenes[sIdx] = { ...sc, generating: true };
-        setVisualScenes([...updatedScenes]);
-
-        try {
-          const gRes = await api.post<{
-            generated: boolean;
-            image_url?: string;
-            provider?: string;
-            reason?: string;
-          }>(
-            "/api/ai/writer/generate-image",
-            {
-              story_id: editingStoryId || undefined,
-              chapter_number: sc.chapter_number,
-              prompt: sc.visual_prompt,
-              character_style: analysis.character_style_guide || "",
-              genre,
-              caption: sc.caption,
-            },
-            { timeoutMs: 120000 }
-          );
-
-          if (gRes.generated && gRes.image_url) {
-            updatedScenes[sIdx] = {
-              ...sc,
-              generating: false,
-              image_url: gRes.image_url,
-              provider: gRes.provider,
-              error: "",
-            };
-            const chTargetIdx = nextChapters.findIndex((c) => (c.chapter_number || 0) === sc.chapter_number);
-            if (chTargetIdx >= 0) {
-              const target = nextChapters[chTargetIdx];
-              const figHtml = buildStoryFigureHtml({
-                src: gRes.image_url,
-                caption: sc.caption || sc.scene_title,
-                align: "center",
-                width: 85,
-                source: "ai_generated",
-                prompt: sc.visual_prompt,
-              });
-              const mergedHtml = insertFigureAfterParagraph(
-                target.content_html || "",
-                target.content || "",
-                sc.insert_after_paragraph,
-                figHtml
-              );
-              nextChapters = nextChapters.map((c, idx) =>
-                idx === chTargetIdx ? { ...c, content_html: mergedHtml } : c
-              );
-            }
-          } else {
-            updatedScenes[sIdx] = {
-              ...sc,
-              generating: false,
-              error: gRes.reason || "Image generation failed.",
-            };
-          }
-        } catch (err: any) {
-          updatedScenes[sIdx] = {
-            ...sc,
-            generating: false,
-            error: err?.message || "Image generation request failed.",
-          };
-        }
-        setVisualScenes([...updatedScenes]);
-      }
-
-      setChapters(nextChapters);
-      setEditorRevision((r) => r + 1);
-      const insertedCount = updatedScenes.filter((s) => s.image_url).length;
-      if (insertedCount > 0) {
-        notify(`Generated and placed ${insertedCount} scene illustration${insertedCount > 1 ? "s" : ""}!`, "success");
-      }
-    } catch (err: any) {
-      notify(err?.message || "Could not analyze visual scenes.", "error");
-    } finally {
-      setAnalyzingScenes(false);
-    }
-  };
-
   const handleGenerateStory = async (e: FormEvent) => {
     e.preventDefault();
     if (!incident.trim()) {
@@ -572,14 +359,9 @@ export function AIWriterPage() {
     setGenerating(true);
     setGenerationError("");
     setGenerationStatus("Connecting to AI Story Engine...");
-    setVisualScenes([]);
 
     let receivedBlueprint = false;
     let receivedChaptersCount = 0;
-    let latestTitle = title;
-    let latestChars: CharacterSketch[] = characters;
-    const streamedChapters: Chapter[] = [];
-    let finalChapters: Chapter[] = [];
 
     try {
       await apiStreamNdjson(
@@ -600,12 +382,10 @@ export function AIWriterPage() {
           } else if (evt.event === "blueprint") {
             receivedBlueprint = true;
             if (evt.title) {
-              latestTitle = evt.title;
               setTitle(evt.title);
             }
             if (evt.short_description) setDescription(evt.short_description);
             if (evt.main_characters) {
-              latestChars = evt.main_characters;
               setCharacters(evt.main_characters);
             }
             setBeginning(evt.story_beginning || "");
@@ -620,7 +400,6 @@ export function AIWriterPage() {
               ...evt.chapter,
               content_html: plainTextToHtml(evt.chapter.content || ""),
             };
-            streamedChapters.push(richCh);
             setChapters((prev) => (receivedChaptersCount === 1 ? [richCh] : [...prev, richCh]));
             if (receivedChaptersCount === 1) {
               setActiveChapterIdx(0);
@@ -628,12 +407,11 @@ export function AIWriterPage() {
             }
           } else if (evt.event === "complete") {
             if (evt.title) {
-              latestTitle = evt.title;
               setTitle(evt.title);
             }
             if (evt.short_description) setDescription(evt.short_description);
             if (Array.isArray(evt.chapters) && evt.chapters.length > 0) {
-              finalChapters = evt.chapters.map((c: Chapter) => ({
+              const finalChapters: Chapter[] = evt.chapters.map((c: Chapter) => ({
                 ...c,
                 content_html: plainTextToHtml(c.content || ""),
               }));
@@ -652,11 +430,6 @@ export function AIWriterPage() {
 
       if (!receivedBlueprint && receivedChaptersCount === 0) {
         throw new Error("The AI engine finished without returning story content. Please try again.");
-      }
-
-      const resolvedForScenes = finalChapters.length > 0 ? finalChapters : streamedChapters;
-      if (resolvedForScenes.length > 0) {
-        await runVisualScenePipeline(latestTitle, resolvedForScenes, latestChars);
       }
     } catch (err: any) {
       const msg = err?.message || "AI generation failed. Please check your AI provider configuration or retry.";
@@ -683,7 +456,7 @@ export function AIWriterPage() {
           ? (chapters[chapters.length - 1].content || "").slice(-1400)
           : `Beginning: ${beginning}\nConflict: ${mainConflict}\nClimax: ${climax}\nEnding: ${ending}`;
 
-      const res = await api.post<{ chapter: Chapter }>(
+      const res = await api.post<{ chapter: Chapter; provider?: string; model?: string }>(
         "/api/ai/writer/chapter",
         {
           story_id: editingStoryId || undefined,
@@ -710,13 +483,14 @@ export function AIWriterPage() {
         ...res.chapter,
         content_html: plainTextToHtml(res.chapter.content),
       };
+      const providerTag = res.provider ? ` via ${res.provider}${res.model ? ` (${res.model})` : ""}` : "";
 
       if (mode === "regenerate" && activeChapter) {
         setChapters((prev) =>
           prev.map((c, idx) => (idx === activeChapterIdx ? { ...c, ...richChapter, chapter_number: idx + 1 } : c))
         );
         setEditorRevision((r) => r + 1);
-        notify("Chapter regenerated!", "success");
+        notify(`Chapter regenerated${providerTag}!`, "success");
       } else {
         setChapters((prev) => {
           const next = [...prev, { ...richChapter, chapter_number: prev.length + 1 }];
@@ -724,7 +498,7 @@ export function AIWriterPage() {
           return next;
         });
         setEditorRevision((r) => r + 1);
-        notify(`Chapter ${targetNum} added!`, "success");
+        notify(`Chapter ${targetNum} added${providerTag}!`, "success");
       }
       setChapterGuidance("");
     } catch (err: any) {
@@ -819,133 +593,6 @@ export function AIWriterPage() {
     } catch (err: any) {
       notify(err?.message || "Cover upload failed.", "error");
     }
-  };
-
-  const handleSceneManualUpload = async (sceneIdx: number, file?: File) => {
-    if (!file) return;
-    const sc = visualScenes[sceneIdx];
-    if (!sc) return;
-
-    const fd = new FormData();
-    fd.append("file", file);
-    if (editingStoryId) fd.append("story_id", String(editingStoryId));
-    fd.append("chapter_number", String(sc.chapter_number));
-    fd.append("caption", sc.caption || sc.scene_title);
-    fd.append("align", "center");
-    fd.append("width_percent", "85");
-
-    setVisualScenes((prev) => prev.map((s, idx) => (idx === sceneIdx ? { ...s, generating: true, error: "" } : s)));
-    try {
-      const res = await api.post<{ image_url: string }>("/api/stories/upload-image", fd);
-      const figHtml = buildStoryFigureHtml({
-        src: res.image_url,
-        caption: sc.caption || sc.scene_title,
-        align: "center",
-        width: 85,
-        source: "upload",
-      });
-      setChapters((prev) =>
-        prev.map((c) => {
-          if ((c.chapter_number || 0) !== sc.chapter_number) return c;
-          const baseHtml = sc.image_url ? removeImageSrcFromHtml(c.content_html || "", sc.image_url) : c.content_html || "";
-          const merged = insertFigureAfterParagraph(
-            baseHtml,
-            c.content || "",
-            sc.insert_after_paragraph,
-            figHtml
-          );
-          return { ...c, content_html: merged };
-        })
-      );
-      setVisualScenes((prev) =>
-        prev.map((s, idx) =>
-          idx === sceneIdx ? { ...s, generating: false, image_url: res.image_url, provider: "upload", error: "" } : s
-        )
-      );
-      setEditorRevision((r) => r + 1);
-      notify("Scene image uploaded and inserted!", "success");
-    } catch (err: any) {
-      setVisualScenes((prev) =>
-        prev.map((s, idx) =>
-          idx === sceneIdx ? { ...s, generating: false, error: err?.message || "Upload failed." } : s
-        )
-      );
-      notify(err?.message || "Upload failed.", "error");
-    }
-  };
-
-  const handleSingleSceneGenerate = async (sceneIdx: number, force = false) => {
-    const sc = visualScenes[sceneIdx];
-    if (!sc) return;
-    setVisualScenes((prev) => prev.map((s, idx) => (idx === sceneIdx ? { ...s, generating: true, error: "" } : s)));
-    try {
-      const res = await api.post<{ generated: boolean; image_url?: string; provider?: string; reason?: string }>(
-        "/api/ai/writer/generate-image",
-        {
-          story_id: editingStoryId || undefined,
-          chapter_number: sc.chapter_number,
-          prompt: sc.visual_prompt,
-          character_style: characterStyleGuide,
-          genre,
-          caption: sc.caption,
-          force_regenerate: force,
-        },
-        { timeoutMs: 120000 }
-      );
-      if (res.generated && res.image_url) {
-        const figHtml = buildStoryFigureHtml({
-          src: res.image_url,
-          caption: sc.caption || sc.scene_title,
-          align: "center",
-          width: 85,
-          source: "ai_generated",
-          prompt: sc.visual_prompt,
-        });
-        setChapters((prev) =>
-          prev.map((c) => {
-            if ((c.chapter_number || 0) !== sc.chapter_number) return c;
-            const cleanedPrev = sc.image_url ? removeImageSrcFromHtml(c.content_html || "", sc.image_url) : c.content_html || "";
-            const merged = insertFigureAfterParagraph(cleanedPrev, c.content || "", sc.insert_after_paragraph, figHtml);
-            return { ...c, content_html: merged };
-          })
-        );
-        setVisualScenes((prev) =>
-          prev.map((s, idx) =>
-            idx === sceneIdx ? { ...s, generating: false, image_url: res.image_url, provider: res.provider, error: "" } : s
-          )
-        );
-        setEditorRevision((r) => r + 1);
-        notify("AI illustration generated!", "success");
-      } else {
-        setVisualScenes((prev) =>
-          prev.map((s, idx) =>
-            idx === sceneIdx ? { ...s, generating: false, error: res.reason || "Provider unavailable." } : s
-          )
-        );
-        notify(res.reason || "AI image provider unavailable.", "error");
-      }
-    } catch (err: any) {
-      setVisualScenes((prev) =>
-        prev.map((s, idx) =>
-          idx === sceneIdx ? { ...s, generating: false, error: err?.message || "Generation failed." } : s
-        )
-      );
-    }
-  };
-
-  const handleRemoveSceneImage = (sceneIdx: number) => {
-    const sc = visualScenes[sceneIdx];
-    if (!sc?.image_url) return;
-    setChapters((prev) =>
-      prev.map((c) =>
-        (c.chapter_number || 0) === sc.chapter_number
-          ? { ...c, content_html: removeImageSrcFromHtml(c.content_html || "", sc.image_url!) }
-          : c
-      )
-    );
-    setVisualScenes((prev) => prev.map((s, idx) => (idx === sceneIdx ? { ...s, image_url: undefined } : s)));
-    setEditorRevision((r) => r + 1);
-    notify("Removed image from chapter.", "info");
   };
 
   const persistStory = async (targetStatus: "draft" | "published") => {
@@ -1149,7 +796,12 @@ export function AIWriterPage() {
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
               <span className="badge badge-amber">
                 <Sparkles size={13} /> {t("ai_writer_title")}
-                {aiStatus?.active_provider && aiStatus.active_provider !== "none" ? ` · ${aiStatus.active_provider.toUpperCase()} (${aiStatus.ollama_model || aiStatus.gemini_model || aiStatus.openai_model})` : ""}
+                {aiStatus?.active_provider && aiStatus.active_provider !== "none"
+                  ? (() => {
+                      const activeModel = resolveActiveProviderModel(aiStatus);
+                      return ` · ${aiStatus.active_provider.toUpperCase()}${activeModel ? ` (${activeModel})` : ""}`;
+                    })()
+                  : ""}
               </span>
             </div>
             <button type="button" className="btn btn-secondary btn-sm" onClick={fillTigerExample}>
@@ -1213,82 +865,6 @@ export function AIWriterPage() {
           {generationError && (
             <div role="alert" style={{ padding: "0.75rem", borderRadius: "10px", background: "rgba(220,38,38,0.16)", border: "1px solid rgba(248,113,113,0.45)", fontSize: "0.86rem" }}>
               <strong>Generation Issue:</strong> {generationError}
-            </div>
-          )}
-
-          {/* Visual Scene Suggestions & AI Image Integration Cards */}
-          {(analyzingScenes || visualScenes.length > 0 || chapters.some((c) => (c.content || "").trim().length > 40)) && (
-            <div style={{ paddingTop: "0.75rem", borderTop: "1px solid var(--border-subtle)", display: "grid", gap: "0.65rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-                <div style={{ fontSize: "0.88rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                  <ImagePlus size={16} color="#fbbf24" />
-                  <span>Scene Illustrations {characterStyleGuide ? `· Character Sheet: ${characterStyleGuide.slice(0, 90)}...` : ""}</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={analyzingScenes}
-                  onClick={() => runVisualScenePipeline(title, chapters, characters)}
-                >
-                  <RefreshCw size={13} className={analyzingScenes ? "sv-spin" : ""} />{" "}
-                  {analyzingScenes ? "Analyzing Story Scenes..." : "Analyze Scenes for Illustrations"}
-                </button>
-              </div>
-
-              {visualScenes.length > 0 && (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.75rem" }}>
-                  {visualScenes.map((sc, sIdx) => (
-                    <article key={sIdx} style={{ padding: "0.75rem", borderRadius: "12px", background: "var(--bg-elevated)", border: "1px solid var(--border-subtle)", display: "grid", gap: "0.45rem" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
-                        <span className="badge" style={{ fontSize: "0.68rem" }}>
-                          Ch. {sc.chapter_number} · After Para {sc.insert_after_paragraph + 1}
-                        </span>
-                        <span style={{ fontSize: "0.75rem", color: "#fbbf24", fontWeight: 700 }}>{sc.scene_title}</span>
-                      </div>
-                      <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.4 }}>{sc.visual_prompt}</p>
-                      {sc.image_url && (
-                        <img
-                          src={sc.image_url}
-                          alt={sc.caption || sc.scene_title}
-                          style={{ inlineSize: "100%", blockSize: "130px", objectFit: "cover", borderRadius: "8px" }}
-                        />
-                      )}
-                      {sc.error && <p style={{ fontSize: "0.75rem", color: "#fca5a5" }}>{sc.error}</p>}
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "auto" }}>
-                        {imageProviderStatus?.available && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={sc.generating}
-                            onClick={() => handleSingleSceneGenerate(sIdx, Boolean(sc.image_url))}
-                          >
-                            <RefreshCw size={12} className={sc.generating ? "sv-spin" : ""} />{" "}
-                            {sc.generating ? "Generating..." : sc.image_url ? "Regenerate" : "Generate AI"}
-                          </button>
-                        )}
-                        <label className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>
-                          <Upload size={12} /> {sc.image_url ? "Replace" : "Upload for Scene"}
-                          <input
-                            type="file"
-                            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                            className="visually-hidden"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              e.target.value = "";
-                              handleSceneManualUpload(sIdx, f);
-                            }}
-                          />
-                        </label>
-                        {sc.image_url && (
-                          <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemoveSceneImage(sIdx)}>
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
             </div>
           )}
         </section>
@@ -1429,7 +1005,6 @@ export function AIWriterPage() {
                 editable={canEditStory}
                 editorApiRef={editorApiRef}
                 onChange={(pl) => handleEditorChange(activeChapterIdx, pl)}
-                onRegenerateAIImage={imageProviderStatus?.available ? handleRegenerateAIImage : undefined}
               />
 
               {/* Live Document Stats Bar */}
@@ -1550,7 +1125,7 @@ export function AIWriterPage() {
               <span className="field-label">{t("ai_pub_step2")}</span>
               <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
                 {coverUrl && (
-                  <img src={coverUrl} alt="Selected cover preview" style={{ inlineSize: "74px", blockSize: "100px", objectFit: "cover", borderRadius: "10px" }} />
+                  <img src={buildApiUrl(coverUrl)} alt="Selected cover preview" style={{ inlineSize: "74px", blockSize: "100px", objectFit: "cover", borderRadius: "10px" }} />
                 )}
                 <label htmlFor="pub-cover-file" className="btn btn-secondary btn-sm" style={{ cursor: "pointer" }}>
                   <Upload size={15} /> {t("ai_pub_upload_cover")}

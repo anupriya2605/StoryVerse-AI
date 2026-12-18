@@ -12,7 +12,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, buildApiUrl } from "../api/client";
 import { StoryCard } from "../components/StoryCard";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -202,14 +202,14 @@ export function HomePage() {
                 }}
               >
                 <img
-                  src={spotlight.cover_url || "/storage/covers/genres/default.webp"}
+                  src={buildApiUrl(spotlight.cover_url || "/storage/covers/genres/default.webp")}
                   alt={`${spotlight.title} cover`}
                   style={{ inlineSize: "96px", aspectRatio: "7 / 10", objectFit: "cover", borderRadius: "12px" }}
                   onError={(e) => {
                     const img = e.currentTarget;
                     if (!img.dataset.fallbackApplied) {
                       img.dataset.fallbackApplied = "1";
-                      img.src = "/storage/covers/genres/default.webp";
+                      img.src = buildApiUrl("/storage/covers/genres/default.webp");
                     }
                   }}
                 />
@@ -460,7 +460,7 @@ export function HomePage() {
                     <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                       {author.avatar_url ? (
                         <img
-                          src={author.avatar_url}
+                          src={buildApiUrl(author.avatar_url)}
                           alt={author.display_name}
                           style={{ inlineSize: "48px", blockSize: "48px", borderRadius: "50%", objectFit: "cover" }}
                         />

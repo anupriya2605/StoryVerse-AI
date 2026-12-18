@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Activity, BookOpen, CheckCircle2, FolderPlus, Layers, Plus, Trash2, UserPlus } from "lucide-react";
-import { api } from "../api/client";
+import { api, buildApiUrl } from "../api/client";
 import { StoryCard } from "../components/StoryCard";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -185,7 +185,7 @@ export function AuthorProfilePage() {
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "1.2rem" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "1.2rem", flexWrap: "wrap" }}>
             {author.avatar_url ? (
-              <img src={author.avatar_url} alt={author.display_name} style={{ inlineSize: "92px", blockSize: "92px", borderRadius: "50%", objectFit: "cover", border: "3px solid var(--accent-amber)" }} />
+              <img src={buildApiUrl(author.avatar_url)} alt={author.display_name} style={{ inlineSize: "92px", blockSize: "92px", borderRadius: "50%", objectFit: "cover", border: "3px solid var(--accent-amber)" }} />
             ) : (
               <div style={{ inlineSize: "92px", blockSize: "92px", borderRadius: "50%", background: "linear-gradient(135deg, var(--accent-purple), var(--accent-amber))", color: "#090d1a", display: "grid", placeItems: "center", fontWeight: 800, fontSize: "1.8rem" }}>
                 {(author.display_name || author.username || "A").slice(0, 2).toUpperCase()}

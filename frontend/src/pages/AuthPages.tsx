@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Check, Eye, EyeOff, KeyRound, LogIn, Sparkles, Upload, UserPlus } from "lucide-react";
-import { api } from "../api/client";
+import { api, buildApiUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
@@ -30,22 +30,6 @@ export function LoginPage() {
       navigate(user.profile_completed ? "/" : "/profile-setup");
     } catch (err: any) {
       setError(err?.message || "Invalid credentials.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const quickDemo = async (email: string, pwd: string) => {
-    setIdentifier(email);
-    setPassword(pwd);
-    setLoading(true);
-    setError("");
-    try {
-      const user = await login(email, pwd);
-      notify(`Signed in as ${user.display_name} (${user.role})`, "success");
-      navigate("/");
-    } catch (err: any) {
-      setError(err?.message || "Demo sign-in failed.");
     } finally {
       setLoading(false);
     }
@@ -83,7 +67,7 @@ export function LoginPage() {
               autoComplete="username"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="meera@storyverse.ai"
+              placeholder="you@example.com"
             />
           </div>
 
@@ -135,26 +119,6 @@ export function LoginPage() {
             <LogIn size={17} /> {loading ? "..." : t("nav_login")}
           </button>
         </form>
-
-        <div style={{ marginTop: "1.5rem", paddingTop: "1.1rem", borderTop: "1px solid var(--border-subtle)" }}>
-          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.6rem" }}>
-            Quick Test Accounts (seeded in SQLite):
-          </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => quickDemo("reader@storyverse.ai", "Story@123")}>
-              Member Demo (Asha)
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => quickDemo("meera@storyverse.ai", "Story@123")}>
-              Author Demo (Meera)
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => quickDemo("kavya@storyverse.ai", "Story@123")}>
-              Writer Demo (Kavya)
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => quickDemo("admin@storyverse.ai", "Admin@123")}>
-              Admin Demo
-            </button>
-          </div>
-        </div>
       </section>
     </main>
   );
@@ -461,7 +425,7 @@ export function ProfileSetupPage() {
 
         <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
           {user.avatar_url ? (
-            <img src={user.avatar_url} alt={user.display_name} style={{ inlineSize: "76px", blockSize: "76px", borderRadius: "50%", objectFit: "cover", border: "2px solid var(--accent-purple)" }} />
+            <img src={buildApiUrl(user.avatar_url)} alt={user.display_name} style={{ inlineSize: "76px", blockSize: "76px", borderRadius: "50%", objectFit: "cover", border: "2px solid var(--accent-purple)" }} />
           ) : (
             <div style={{ inlineSize: "76px", blockSize: "76px", borderRadius: "50%", background: "linear-gradient(135deg, var(--accent-purple), var(--accent-amber))", color: "#090d1a", display: "grid", placeItems: "center", fontWeight: 800, fontSize: "1.4rem" }}>
               {user.display_name.slice(0, 2).toUpperCase()}

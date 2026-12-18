@@ -95,29 +95,6 @@ export interface Chapter {
   audio_duration_seconds?: number;
 }
 
-export interface SceneSuggestion {
-  chapter_number: number;
-  insert_after_paragraph: number;
-  scene_title: string;
-  visual_prompt: string;
-  caption: string;
-  image_url?: string;
-  provider?: string;
-  generating?: boolean;
-  error?: string;
-}
-
-export interface ImageProviderStatus {
-  configured_image_provider: string;
-  active_image_provider: string;
-  available: boolean;
-  sd_configured: boolean;
-  hf_configured: boolean;
-  gemini_configured: boolean;
-  openai_configured: boolean;
-  reason: string;
-}
-
 export interface GrammarBlockDiff {
   id: number;
   original: string;

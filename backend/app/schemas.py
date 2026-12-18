@@ -175,25 +175,6 @@ class AudioProgressRequest(BaseModel):
     voice: str = ""
 
 
-class AIAnalyzeScenesRequest(BaseModel):
-    story_title: str = ""
-    genre: str = "Drama"
-    language: LanguageCode = "en"
-    characters: list[dict[str, Any]] = Field(default_factory=list)
-    chapters: list[ChapterPayload] = Field(default_factory=list)
-
-
-class AIGenerateSceneImageRequest(BaseModel):
-    story_id: Optional[int] = None
-    chapter_number: int = Field(default=1, ge=1)
-    prompt: str = Field(min_length=4, max_length=1200)
-    character_style: str = ""
-    genre: str = "Drama"
-    caption: str = ""
-    aspect_ratio: str = "16:9"
-    force_regenerate: bool = False
-
-
 class AIGrammarCheckRequest(BaseModel):
     story_id: Optional[int] = None
     chapter_number: int = Field(default=1, ge=1)

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { api } from "../api/client";
+import { api, buildApiUrl } from "../api/client";
 import { Chapter, Story, VoiceOption, WordTiming } from "../types";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
@@ -191,7 +191,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const playChunkAt = useCallback(
     async (urls: string[], idx: number, offsetSeconds = 0) => {
       const el = audioRef.current;
-      const url = urls[idx];
+      const url = buildApiUrl(urls[idx]);
       if (!el || !url) return;
       pendingChunkWaitRef.current = false;
       el.src = url;
@@ -299,7 +299,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
         const elapsed = Math.round(performance.now() - tStart);
         setStartupMs(elapsed);
 
-        const urls = synthRes.chunk_urls?.length ? synthRes.chunk_urls : [synthRes.audio_url];
+        const rawUrls = synthRes.chunk_urls?.length ? synthRes.chunk_urls : [synthRes.audio_url];
+        const urls = rawUrls.map((u) => buildApiUrl(u)).filter(Boolean);
         const durs = synthRes.durations?.length ? synthRes.durations : [synthRes.total_duration || 0];
 
         const nextTrack: AudioTrackState = {
@@ -307,7 +308,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
           chapters,
           currentChapterIndex: safeIndex,
           mode,
-          audioUrl: synthRes.audio_url,
+          audioUrl: buildApiUrl(synthRes.audio_url),
           chunkUrls: urls,
           chunkDurations: durs,
           chunkTimings: synthRes.chunk_timings || [],
@@ -316,7 +317,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
           totalChunks: synthRes.total_chunks || urls.length,
           completedChunks: synthRes.completed_chunks || urls.length,
           jobId: synthRes.job_id,
-          fullAudioUrl: synthRes.full_audio_url,
+          fullAudioUrl: synthRes.full_audio_url ? buildApiUrl(synthRes.full_audio_url) : synthRes.full_audio_url,
           voice: synthRes.voice,
           availableVoices: synthRes.available_voices || staticVoices,
           engine: synthRes.engine,
@@ -356,13 +357,13 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
 
               const updated: AudioTrackState = {
                 ...cur,
-                chunkUrls: job.chunk_urls || cur.chunkUrls,
+                chunkUrls: job.chunk_urls?.length ? job.chunk_urls.map((u) => buildApiUrl(u)).filter(Boolean) : cur.chunkUrls,
                 chunkDurations: job.durations || cur.chunkDurations,
                 chunkTimings: job.chunk_timings || cur.chunkTimings,
                 fullTimings: job.full_timings || cur.fullTimings,
                 completedChunks: job.completed_chunks ?? cur.completedChunks,
                 totalChunks: job.total_chunks ?? cur.totalChunks,
-                fullAudioUrl: job.full_audio_url || cur.fullAudioUrl,
+                fullAudioUrl: job.full_audio_url ? buildApiUrl(job.full_audio_url) : cur.fullAudioUrl,
               };
               trackRef.current = updated;
               setTrack(updated);

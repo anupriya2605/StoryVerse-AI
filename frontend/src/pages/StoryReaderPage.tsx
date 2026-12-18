@@ -16,7 +16,7 @@ import {
   UserPlus,
   Volume2,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, buildApiUrl } from "../api/client";
 import { LANGUAGE_VOICES_MAP, useAudio } from "../context/AudioContext";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -524,14 +524,14 @@ export function StoryReaderPage() {
       {/* Story Header */}
       <section className="panel" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1.4rem", alignItems: "center" }}>
         <img
-          src={story.cover_url || "/storage/covers/genres/default.webp"}
+          src={buildApiUrl(story.cover_url || "/storage/covers/genres/default.webp")}
           alt={`${story.title} cover`}
           style={{ inlineSize: "100%", maxInlineSize: "210px", aspectRatio: "7 / 9", objectFit: "cover", borderRadius: "16px", justifySelf: "center" }}
           onError={(e) => {
             const img = e.currentTarget;
             if (!img.dataset.fallbackApplied) {
               img.dataset.fallbackApplied = "1";
-              img.src = "/storage/covers/genres/default.webp";
+              img.src = buildApiUrl("/storage/covers/genres/default.webp");
             }
           }}
         />

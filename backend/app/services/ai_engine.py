@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import logging
+import random
 import re
+import time
 from typing import Any, Iterator, Optional
 
 import httpx
@@ -17,6 +20,28 @@ from ..config import (
     DEFAULT_OPENAI_MODEL,
 )
 from ..database import db_session, utc_now
+
+logger = logging.getLogger(__name__)
+
+_GEMINI_MAX_ATTEMPTS = 3
+_GEMINI_BASE_DELAY_SECONDS = 1.5
+_GEMINI_NON_RETRYABLE_CODES = {400, 401, 403, 404}
+_GEMINI_NON_RETRYABLE_STATUSES = {"UNAUTHENTICATED", "PERMISSION_DENIED", "INVALID_ARGUMENT", "NOT_FOUND"}
+_GEMINI_RETRYABLE_CODES = {429, 503}
+_GEMINI_RETRYABLE_STATUSES = {"RESOURCE_EXHAUSTED", "UNAVAILABLE"}
+_GEMINI_NON_RETRYABLE_PHRASES = (
+    "api key not valid",
+    "api_key_invalid",
+    "invalid api key",
+    "unauthenticated",
+    "permission denied",
+    "permission_denied",
+    "unauthorized",
+    "not_found",
+    "is not found",
+    "no longer available",
+    "invalid model",
+)
 
 LANGUAGE_INSTRUCTIONS = {
     "en": "Write naturally and expressively in English.",
@@ -34,6 +59,11 @@ LENGTH_WORDS = {
 
 
 class AIProviderError(RuntimeError):
+    pass
+
+
+class GeminiTemporaryError(AIProviderError):
+    """Raised when Gemini fails with temporary 503 or repeated 429 errors after retries."""
     pass
 
 
@@ -156,6 +186,60 @@ def _call_ollama(
         raise AIProviderError(f"Could not connect to local Ollama at {url}: {exc}") from exc
 
 
+def redact_secret_text(text: str, *extra_secrets: str) -> str:
+    """Scrub API keys, bearer tokens, and key query parameters from log or error messages."""
+    out = str(text or "")
+    for secret in sorted({s for s in extra_secrets if s and len(s) >= 4}, key=len, reverse=True):
+        out = out.replace(secret, "[REDACTED]")
+    out = re.sub(r"AIza[0-9A-Za-z_\-]{10,}", "[REDACTED_API_KEY]", out)
+    out = re.sub(r"([?&]key=)[^&\s\"']+", r"\1[REDACTED]", out, flags=re.IGNORECASE)
+    out = re.sub(r"(Bearer\s+)[^\s\"']+", r"\1[REDACTED]", out, flags=re.IGNORECASE)
+    out = re.sub(r"(x-goog-api-key['\":\s=]+)[^\s\"',}]+", r"\1[REDACTED]", out, flags=re.IGNORECASE)
+    return out
+
+
+def _extract_gemini_error_info(exc: Exception) -> tuple[Optional[int], str]:
+    """Extract numeric HTTP status code and normalized status name from a Gemini SDK exception."""
+    raw_code = getattr(exc, "code", None)
+    if raw_code is None:
+        raw_code = getattr(exc, "status_code", None)
+    if raw_code is None:
+        resp = getattr(exc, "response", None)
+        raw_code = getattr(resp, "status_code", None) if resp is not None else None
+    code: Optional[int] = None
+    try:
+        if raw_code is not None:
+            code = int(raw_code)
+    except (TypeError, ValueError):
+        code = None
+    status = str(getattr(exc, "status", "") or "").strip().upper()
+    return code, status
+
+
+def _is_retryable_gemini_error(exc: Exception) -> bool:
+    """Return True only for temporary Gemini 429/503 errors; never retry auth or invalid model errors."""
+    code, status = _extract_gemini_error_info(exc)
+    if code in _GEMINI_NON_RETRYABLE_CODES or status in _GEMINI_NON_RETRYABLE_STATUSES:
+        return False
+
+    msg_lower = str(exc).lower()
+    if any(phrase in msg_lower for phrase in _GEMINI_NON_RETRYABLE_PHRASES):
+        return False
+
+    if code in _GEMINI_RETRYABLE_CODES or status in _GEMINI_RETRYABLE_STATUSES:
+        return True
+
+    if code is None and (
+        re.search(r"\b(429|503)\b", msg_lower)
+        or "resource_exhausted" in msg_lower
+        or "unavailable" in msg_lower
+        or "high demand" in msg_lower
+    ):
+        return True
+
+    return False
+
+
 def _call_gemini(
     api_key: str,
     model: str,
@@ -164,29 +248,58 @@ def _call_gemini(
     json_mode: bool = False,
     temperature: Optional[float] = None,
 ) -> str:
-    try:
-        from google import genai
-        from google.genai import types
+    from google import genai
+    from google.genai import types
 
-        client = genai.Client(api_key=api_key)
-        cfg_kwargs: dict[str, Any] = {
-            "system_instruction": system_prompt,
-            "temperature": 0.8 if temperature is None else temperature,
-        }
-        if json_mode:
-            cfg_kwargs["response_mime_type"] = "application/json"
+    client = genai.Client(api_key=api_key)
+    cfg_kwargs: dict[str, Any] = {
+        "system_instruction": system_prompt,
+        "temperature": 0.8 if temperature is None else temperature,
+    }
+    if json_mode:
+        cfg_kwargs["response_mime_type"] = "application/json"
+    gen_config = types.GenerateContentConfig(**cfg_kwargs)
 
-        response = client.models.generate_content(
-            model=model,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(**cfg_kwargs),
-        )
-        text = (getattr(response, "text", None) or "").strip()
-        if not text:
-            raise AIProviderError("Gemini returned an empty response.")
-        return text
-    except Exception as exc:
-        raise AIProviderError(f"Gemini API request failed: {exc}") from exc
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, _GEMINI_MAX_ATTEMPTS + 1):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=user_prompt,
+                config=gen_config,
+            )
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                raise AIProviderError("Gemini returned an empty response.")
+            return text
+        except AIProviderError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if _is_retryable_gemini_error(exc) and attempt < _GEMINI_MAX_ATTEMPTS:
+                code, status = _extract_gemini_error_info(exc)
+                delay = _GEMINI_BASE_DELAY_SECONDS * (2 ** (attempt - 1)) + random.uniform(0.0, 0.35)
+                logger.warning(
+                    "Gemini temporary error (attempt %d/%d, model=%s, code=%s, status=%s); retrying in %.2fs",
+                    attempt,
+                    _GEMINI_MAX_ATTEMPTS,
+                    model,
+                    code,
+                    status or "UNKNOWN",
+                    delay,
+                )
+                time.sleep(delay)
+                continue
+            safe_msg = redact_secret_text(str(exc), api_key)
+            logger.error("Gemini API request failed (attempt %d/%d, model=%s): %s", attempt, _GEMINI_MAX_ATTEMPTS, model, safe_msg)
+            if _is_retryable_gemini_error(exc):
+                raise GeminiTemporaryError(f"Gemini API request failed: {safe_msg}") from exc
+            raise AIProviderError(f"Gemini API request failed: {safe_msg}") from exc
+
+    safe_msg = redact_secret_text(str(last_exc or "Unknown error"), api_key)
+    if last_exc and _is_retryable_gemini_error(last_exc):
+        raise GeminiTemporaryError(f"Gemini API request failed: {safe_msg}") from last_exc
+    raise AIProviderError(f"Gemini API request failed: {safe_msg}") from last_exc
 
 
 def _call_openai(
@@ -226,6 +339,19 @@ def _call_openai(
         raise AIProviderError(f"OpenAI API network error: {exc}") from exc
 
 
+def _resolve_ollama_fallback_model(cfg: dict[str, Any]) -> Optional[str]:
+    """Verify Ollama is online and has a usable installed model before falling back."""
+    if not cfg.get("ollama_online"):
+        return None
+    installed = [m for m in (cfg.get("ollama_models") or []) if m]
+    if not installed:
+        return None
+    preferred = (cfg.get("ollama_model") or "").strip()
+    if preferred and preferred in installed:
+        return preferred
+    return installed[0]
+
+
 def invoke_llm(
     system_prompt: str,
     user_prompt: str,
@@ -245,8 +371,48 @@ def invoke_llm(
         if not secrets["gemini_key"]:
             raise AIProviderError("Gemini API key is not configured.")
         model = model_override or cfg["gemini_model"]
-        text = _call_gemini(secrets["gemini_key"], model, system_prompt, user_prompt, json_mode=json_mode, temperature=temperature)
-        return text, "gemini", model
+        try:
+            text = _call_gemini(
+                secrets["gemini_key"],
+                model,
+                system_prompt,
+                user_prompt,
+                json_mode=json_mode,
+                temperature=temperature,
+            )
+            return text, "gemini", model
+        except GeminiTemporaryError as gemini_exc:
+            fallback_model = _resolve_ollama_fallback_model(cfg)
+            if not fallback_model:
+                logger.warning(
+                    "Gemini temporarily unavailable and no local Ollama fallback is ready: %s",
+                    redact_secret_text(str(gemini_exc), secrets["gemini_key"]),
+                )
+                raise AIProviderError(
+                    "AI service is temporarily busy due to high Gemini demand, and local Ollama fallback is unavailable. Please retry in a moment."
+                ) from gemini_exc
+
+            logger.warning(
+                "Gemini temporarily unavailable (%s); falling back to local Ollama model=%s",
+                redact_secret_text(str(gemini_exc), secrets["gemini_key"]),
+                fallback_model,
+            )
+            try:
+                text = _call_ollama(
+                    cfg["ollama_url"],
+                    fallback_model,
+                    system_prompt,
+                    user_prompt,
+                    json_mode=json_mode,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+                return text, "ollama", fallback_model
+            except AIProviderError as ollama_exc:
+                logger.warning("Local Ollama fallback failed (model=%s): %s", fallback_model, ollama_exc)
+                raise AIProviderError(
+                    "AI service is temporarily busy (Gemini is experiencing high demand and local Ollama fallback could not complete the request). Please retry in a moment."
+                ) from ollama_exc
 
     if provider == "openai":
         if not secrets["openai_key"]:
@@ -256,9 +422,11 @@ def invoke_llm(
         return text, "openai", model
 
     if provider == "ollama" or cfg["ollama_online"]:
-        model = model_override or cfg["ollama_model"]
-        text = _call_ollama(cfg["ollama_url"], model, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
-        return text, "ollama", model
+        fallback_model = model_override or _resolve_ollama_fallback_model(cfg)
+        if not fallback_model:
+            raise AIProviderError("Local Ollama is unavailable or has no models installed. Please start Ollama and retry.")
+        text = _call_ollama(cfg["ollama_url"], fallback_model, system_prompt, user_prompt, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
+        return text, "ollama", fallback_model
 
     raise AIProviderError(
         "No AI provider is active. Start local Ollama or configure a Gemini / OpenAI API key in AI Writer settings."
@@ -472,6 +640,12 @@ def generate_story_stream(
             provider=used_provider,
             model=used_model,
         )
+        ch_provider = ch_data.pop("provider", None)
+        ch_model = ch_data.pop("model", None)
+        if ch_provider:
+            used_provider = ch_provider
+        if ch_model:
+            used_model = ch_model
         chapters.append(ch_data)
         prev_summary = f"{prev_summary}\nCh {ch_idx}: {ch_data['summary']}"[-900:]
         yield {"event": "chapter", "chapter": ch_data}
@@ -568,7 +742,7 @@ CONTENT:
 <full chapter prose separated by blank lines>
 """
     ch_tokens = {"short": 360, "medium": 620, "long": 960}.get(story_length, 620)
-    raw, _, _ = invoke_llm(
+    raw, used_provider, used_model = invoke_llm(
         system_prompt,
         user_prompt,
         json_mode=False,
@@ -615,6 +789,8 @@ CONTENT:
         "title": title_out,
         "summary": summary_out,
         "content": content_out,
+        "provider": used_provider,
+        "model": used_model,
     }
 
 

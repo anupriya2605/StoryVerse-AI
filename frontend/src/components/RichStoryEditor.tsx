@@ -160,7 +160,6 @@ export interface RichStoryEditorProps {
   editable?: boolean;
   editorApiRef?: MutableRefObject<RichStoryEditorHandle | null>;
   onChange: (payload: { html: string; json: string; plain: string }) => void;
-  onRegenerateAIImage?: (prompt: string, caption: string) => Promise<string | null>;
 }
 
 export function RichStoryEditor({
@@ -173,7 +172,6 @@ export function RichStoryEditor({
   editable = true,
   editorApiRef,
   onChange,
-  onRegenerateAIImage,
 }: RichStoryEditorProps) {
   const { notify } = useToast();
 
@@ -197,7 +195,6 @@ export function RichStoryEditor({
   const uploadFnRef = useRef<(file: File, caption?: string, align?: "left" | "center" | "right", width?: number) => Promise<string>>(
     async () => ""
   );
-  const regenFnRef = useRef<((prompt: string, caption: string) => Promise<string | null>) | undefined>(onRegenerateAIImage);
 
   const resolvedInitialHtml = initialHtml?.trim() ? initialHtml : plainTextToHtml(initialPlainText);
 
@@ -241,8 +238,7 @@ export function RichStoryEditor({
 
   useEffect(() => {
     uploadFnRef.current = uploadImageToServer;
-    regenFnRef.current = onRegenerateAIImage;
-  }, [uploadImageToServer, onRegenerateAIImage]);
+  }, [uploadImageToServer]);
 
   const editor = useEditor({
     extensions: [
@@ -262,8 +258,6 @@ export function RichStoryEditor({
       StoryImageExtension.configure({
         actions: {
           onUploadReplace: (file) => uploadFnRef.current(file),
-          onRegenerateAI: (prompt, caption) =>
-            regenFnRef.current ? regenFnRef.current(prompt, caption) : Promise.resolve(null),
         },
       }),
     ],

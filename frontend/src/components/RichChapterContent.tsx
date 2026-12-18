@@ -1,4 +1,5 @@
 import { CSSProperties, Fragment, ReactNode, useEffect, useMemo, useState } from "react";
+import { buildApiUrl } from "../api/client";
 
 export interface ActiveWordRef {
   sec: string;
@@ -129,7 +130,7 @@ function ReaderFigure({
       data-width={safeWidth}
     >
       <img
-        src={src}
+        src={buildApiUrl(src)}
         alt={alt || caption || "Story illustration"}
         loading="lazy"
         style={{ width: `${safeWidth}%`, maxWidth: "100%", height: "auto" }}

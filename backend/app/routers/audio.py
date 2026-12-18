@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Any, Optional
@@ -14,6 +15,7 @@ from ..schemas import AudioProgressRequest, AudioSynthesizeRequest
 from ..services.tts_service import (
     LANGUAGE_CHAPTER_WORD,
     LANGUAGE_VOICES,
+    TTSSynthesisError,
     clean_text_for_tts,
     get_audio_job_status,
     get_voices_for_language,
@@ -21,8 +23,21 @@ from ..services.tts_service import (
     synthesize_full_audio,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/audio", tags=["Audio Stories"])
 MAX_STORIES_PER_GENRE = 10
+
+
+def _raise_synthesis_error(exc: Exception) -> None:
+    if isinstance(exc, TTSSynthesisError):
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if isinstance(exc, ValueError):
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    logger.warning("Audio synthesis endpoint failed (%s)", type(exc).__name__)
+    raise HTTPException(
+        status_code=500,
+        detail="Audio narration is temporarily unavailable. Please try again shortly.",
+    ) from exc
 
 
 @router.get("/voices")
@@ -242,7 +257,7 @@ async def synthesize_audio_start(payload: AudioSynthesizeRequest) -> dict:
             sections=sections,
         )
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Audio generation failed: {exc}") from exc
+        _raise_synthesis_error(exc)
 
     return {
         "story_id": payload.story_id,
@@ -277,7 +292,7 @@ async def synthesize_audio(payload: AudioSynthesizeRequest) -> dict:
             sections=sections,
         )
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Audio generation failed: {exc}") from exc
+        _raise_synthesis_error(exc)
 
     if mode == "chapter" and payload.chapter_id is not None:
         with db_session() as conn:

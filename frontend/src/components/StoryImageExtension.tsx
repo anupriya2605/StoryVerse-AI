@@ -1,8 +1,9 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
 import { NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { AlignCenter, AlignLeft, AlignRight, RefreshCw, Replace, Trash2 } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Replace, Trash2 } from "lucide-react";
 import { ChangeEvent, useRef, useState } from "react";
+import { buildApiUrl } from "../api/client";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -34,19 +35,16 @@ declare module "@tiptap/core" {
 
 export interface StoryImageActions {
   onUploadReplace?: (file: File) => Promise<string>;
-  onRegenerateAI?: (prompt: string, caption: string) => Promise<string | null>;
 }
 
 function StoryImageNodeView(props: NodeViewProps) {
   const { node, updateAttributes, deleteNode, selected, extension } = props;
-  const { src, alt, caption, align, width, source, prompt } = node.attrs as {
+  const { src, alt, caption, align, width } = node.attrs as {
     src: string;
     alt: string;
     caption: string;
     align: "left" | "center" | "right";
     width: number;
-    source: "upload" | "ai_generated";
-    prompt: string;
   };
 
   const actions = (extension.options as { actions?: StoryImageActions })?.actions || {};
@@ -71,19 +69,6 @@ function StoryImageNodeView(props: NodeViewProps) {
     }
   };
 
-  const handleRegen = async () => {
-    if (!actions.onRegenerateAI) return;
-    setBusy(true);
-    try {
-      const nextUrl = await actions.onRegenerateAI(prompt || caption || alt || "Story scene illustration", caption || "");
-      if (nextUrl) {
-        updateAttributes({ src: nextUrl, source: "ai_generated" });
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <NodeViewWrapper
       as="figure"
@@ -94,7 +79,7 @@ function StoryImageNodeView(props: NodeViewProps) {
     >
       <div className="sv-editor-figure-box" style={{ width: `${safeWidth}%` }}>
         <img
-          src={src}
+          src={buildApiUrl(src)}
           alt={alt || caption || "Story illustration"}
           className="sv-editor-img"
           draggable={false}
@@ -158,17 +143,6 @@ function StoryImageNodeView(props: NodeViewProps) {
               >
                 <Replace size={13} /> <span className="sv-btn-txt">Replace</span>
               </button>
-              {(source === "ai_generated" || Boolean(prompt)) && actions.onRegenerateAI && (
-                <button
-                  type="button"
-                  className="sv-tb-btn"
-                  disabled={busy}
-                  title="Regenerate AI image"
-                  onClick={handleRegen}
-                >
-                  <RefreshCw size={13} className={busy ? "sv-spin" : ""} /> <span className="sv-btn-txt">Regenerate</span>
-                </button>
-              )}
               <button
                 type="button"
                 className="sv-tb-btn danger"

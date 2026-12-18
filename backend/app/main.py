@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import CORS_ORIGINS, PROJECT_ROOT, STORAGE_DIR
+from .config import CORS_ORIGINS, CORS_ORIGIN_REGEX, PROJECT_ROOT, STORAGE_DIR
 from .routers import admin, ai_studio, audio, auth, authors, notifications, stories
 from .seed import seed_database
 
@@ -29,6 +29,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
+    allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_credentials=False if "*" in CORS_ORIGINS else True,
     allow_methods=["*"],
     allow_headers=["*"],

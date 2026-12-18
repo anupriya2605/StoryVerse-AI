@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import subprocess
+import sys
 import tempfile
 import unicodedata
 import uuid
@@ -15,6 +17,13 @@ from typing import Any
 import edge_tts
 
 from ..config import AUDIO_DIR
+
+logger = logging.getLogger(__name__)
+_USER_SAFE_TTS_ERROR = "Audio narration is temporarily unavailable. Please try again shortly."
+
+
+class TTSSynthesisError(RuntimeError):
+    """User-safe TTS error whose message does not leak internal details or secrets."""
 
 LANGUAGE_VOICES: dict[str, list[dict[str, str]]] = {
     "en": [
@@ -597,6 +606,8 @@ async def _synthesize_edge_chunk(chunk_text: str, voice: str, rate: str) -> tupl
 
 def _windows_sapi_fallback_chunks(chunks: list[str], wav_path: Path) -> tuple[float, list[float]]:
     """Offline fallback using Windows System.Speech across ALL chunks, concatenating WAV PCM frames seamlessly."""
+    if sys.platform != "win32":
+        raise TTSSynthesisError(_USER_SAFE_TTS_ERROR)
     with tempfile.TemporaryDirectory() as tmpdir:
         part_paths: list[Path] = []
         part_durs: list[float] = []
@@ -769,8 +780,9 @@ async def _finish_progressive_job(
         job["full_audio_url"] = f"/api/audio/stream/{mp3_name}"
         job["status"] = "ready"
     except Exception as exc:
+        logger.warning("Progressive audio synthesis failed (%s)", type(exc).__name__)
         job["status"] = "error"
-        job["error"] = str(exc)
+        job["error"] = _USER_SAFE_TTS_ERROR
     finally:
         _INFLIGHT_BY_MP3.pop(mp3_name, None)
 
@@ -1069,11 +1081,14 @@ async def synthesize_full_audio(
             "available_voices": get_voices_for_language(language),
             "full_timings": flat_words,
         }
-    except Exception:
+    except Exception as edge_exc:
         if mp3_path.exists():
             mp3_path.unlink(missing_ok=True)
+        logger.warning("Edge TTS synthesis failed on %s (%s)", sys.platform, type(edge_exc).__name__)
+        if sys.platform != "win32":
+            raise TTSSynthesisError(_USER_SAFE_TTS_ERROR) from edge_exc
 
-    # Real offline WAV fallback across ALL chunks with proportional word timings
+    # Real offline WAV fallback on Windows across ALL chunks with proportional word timings
     wav_name = f"{scope_tag}_{text_hash}.wav"
     wav_path = AUDIO_DIR / wav_name
     wav_timings_path = AUDIO_DIR / f"timings_{scope_tag}_{text_hash}_wav.json"
@@ -1091,7 +1106,13 @@ async def synthesize_full_audio(
         }
 
     plain_list = [c["text"] for c in chunk_items]
-    duration, part_durs = _windows_sapi_fallback_chunks(plain_list, wav_path)
+    try:
+        duration, part_durs = _windows_sapi_fallback_chunks(plain_list, wav_path)
+    except TTSSynthesisError:
+        raise
+    except Exception as sapi_exc:
+        logger.warning("Windows SAPI fallback failed (%s)", type(sapi_exc).__name__)
+        raise TTSSynthesisError(_USER_SAFE_TTS_ERROR) from sapi_exc
     chunk_words_list = [
         align_wb_to_slots(citem["slots"], [], pdur)
         for citem, pdur in zip(chunk_items, part_durs)

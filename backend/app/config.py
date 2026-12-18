@@ -119,8 +119,13 @@ CORS_ORIGINS = [
     for origin in _raw_cors_origins.split(",")
     if origin.strip()
 ]
+if IS_PRODUCTION:
+    if "*" in CORS_ORIGINS:
+        logger.warning("Wildcard '*' CORS origin is disallowed in production and has been removed.")
+    CORS_ORIGINS = [origin for origin in CORS_ORIGINS if origin != "*"]
 if not CORS_ORIGINS:
     CORS_ORIGINS = ["https://storyverse-ai-7ut.pages.dev"]
+CORS_ORIGIN_REGEX = os.getenv("STORYVERSE_CORS_ORIGIN_REGEX", "").strip() or None
 
 SUPPORTED_LANGUAGES = {
     "en": {"name": "English", "native": "English", "locale": "en-US"},
@@ -138,6 +143,3 @@ DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 DEFAULT_OPENAI_KEY = os.getenv("OPENAI_API_KEY", "")
 DEFAULT_OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
 DEFAULT_OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-DEFAULT_IMAGE_PROVIDER = os.getenv("STORYVERSE_IMAGE_PROVIDER", "auto")
-DEFAULT_SD_WEBUI_URL = os.getenv("SD_WEBUI_URL", "")
-DEFAULT_HF_API_KEY = os.getenv("HF_API_KEY") or os.getenv("HUGGINGFACE_API_KEY") or ""

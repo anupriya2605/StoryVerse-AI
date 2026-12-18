@@ -3,11 +3,13 @@ const API_BASE = (
   ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || "").trim()
 ).replace(/\/$/, "");
 
-export function buildApiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path) || !API_BASE) {
-    return path;
+export function buildApiUrl(path?: string | null): string {
+  const raw = (path || "").trim();
+  if (!raw) return "";
+  if (/^(?:https?:|blob:|data:)/i.test(raw) || !API_BASE) {
+    return raw;
   }
-  return path.startsWith("/") ? `${API_BASE}${path}` : `${API_BASE}/${path}`;
+  return raw.startsWith("/") ? `${API_BASE}${raw}` : `${API_BASE}/${raw}`;
 }
 
 function isHtmlPayload(text: string, contentType: string | null): boolean {

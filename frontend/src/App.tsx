@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { AudioDock } from "./components/AudioDock";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Navbar } from "./components/Navbar";
@@ -15,6 +15,23 @@ import { HomePage } from "./pages/HomePage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { StoryReaderPage } from "./pages/StoryReaderPage";
+
+function NotFoundPage() {
+  return (
+    <main id="main-content" className="container" style={{ paddingBlock: "3rem", maxInlineSize: "620px" }}>
+      <section className="panel" style={{ display: "grid", gap: "0.85rem", textAlign: "center" }}>
+        <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "1.75rem" }}>Page Not Found</h1>
+        <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem" }}>
+          The StoryVerse page you are looking for does not exist or may have moved.
+        </p>
+        <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap", marginTop: "0.35rem" }}>
+          <Link to="/" className="btn btn-primary">Back Home</Link>
+          <Link to="/discover" className="btn btn-secondary">Discover Stories</Link>
+        </div>
+      </section>
+    </main>
+  );
+}
 
 function AppRoutes() {
   const location = useLocation();
@@ -33,6 +50,7 @@ function AppRoutes() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/profile-setup" element={<ProfileSetupPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </ErrorBoundary>
   );

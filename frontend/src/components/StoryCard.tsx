@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { BookOpen, Clock, Eye, Sparkles, Star } from "lucide-react";
+import { buildApiUrl } from "../api/client";
 import { LANGUAGE_LABELS } from "../i18n/translations";
 import { Story } from "../types";
 import { useLanguage } from "../context/LanguageContext";
@@ -22,7 +23,7 @@ export function StoryCard({ story, showProgress, showReason }: StoryCardProps) {
         <div className="story-cover-wrap">
           <Link to={`/stories/${story.id}`} aria-label={`${t("read_now")}: ${story.title}`}>
             <img
-              src={story.cover_url || "/storage/covers/genres/default.webp"}
+              src={buildApiUrl(story.cover_url || "/storage/covers/genres/default.webp")}
               alt={`${story.title}`}
               className="story-cover-img"
               decoding="async"
@@ -30,7 +31,7 @@ export function StoryCard({ story, showProgress, showReason }: StoryCardProps) {
                 const img = e.currentTarget;
                 if (!img.dataset.fallbackApplied) {
                   img.dataset.fallbackApplied = "1";
-                  img.src = "/storage/covers/genres/default.webp";
+                  img.src = buildApiUrl("/storage/covers/genres/default.webp");
                 }
               }}
             />
